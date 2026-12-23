@@ -38,6 +38,17 @@ interface Msg {
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
+// Yalnızca öğrenci açıkça bir şey açmak/gitmek istediğinde imleci hareket ettir
+function wantsNavigation(text: string): boolean {
+  const t = text.toLocaleLowerCase('tr-TR');
+  const keywords = [
+    'aç', 'ac', 'git', 'göster', 'goster', 'nerede', 'bakalım', 'bakalim',
+    'ödevim', 'odevim', 'ödevler', 'odevler', 'en yakın', 'en yakin',
+    'doküman', 'dokuman', 'döküman', 'takvim', 'sınavlar', 'sinavlar', 'ana sayfa'
+  ];
+  return keywords.some(k => t.includes(k));
+}
+
 export const StudentAi: React.FC<StudentAiProps> = ({
   studentName,
   assignments,
@@ -51,7 +62,7 @@ export const StudentAi: React.FC<StudentAiProps> = ({
   const [messages, setMessages] = useState<Msg[]>([
     {
       role: 'ai',
-      text: `${first}! "Ödevimi aç" dersen en yakın ödevini bulup gösterebilir, ilgili dokümanı açabilirim. Takıldığın sorularda da ipucu veririm!`,
+      text: `${first}! "Ödevimi aç" dersen bekleyen en yakın ödevini bulup ilgili dokümanı açabilirim. Takıldığın Türkçe sorularında da ipucu veririm!`,
     },
   ]);
 
@@ -65,8 +76,7 @@ export const StudentAi: React.FC<StudentAiProps> = ({
     listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, open]);
 
-  const moveCursorTo = async (selector: string, label: string, clickEffect = true, holdMs = 260) => {
-    const el = document.querySelector(selector) as HTMLElement | null;
+  const moveCursorTo = async (el: HTMLElement | null, label: string, clickEffect = true, holdMs = 260) => {
     if (!el) return null;
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     await sleep(220);
@@ -97,41 +107,58 @@ export const StudentAi: React.FC<StudentAiProps> = ({
   };
 
   const pendingAssignments = assignments
-    .filter(a => a.status === 'Bekliyor')
+    .filter(a => {
+      const st = String(a?.status || '').trim().toLocaleLowerCase('tr-TR');
+      return st !== 'tamamlandı' && st !== 'tamamlandi';
+    })
     .sort((a, b) => (a.dueDate || '9999-99-99').localeCompare(b.dueDate || '9999-99-99'));
+
+  const openDocumentCard = async (docId: string) => {
+    const tabEl = document.querySelector('[data-ai-stab="documents"]') as HTMLElement | null;
+    await moveCursorTo(tabEl, 'Dokümanlar açılıyor...', true);
+    onNavigate('documents');
+    await sleep(350);
+
+    const cardEl = document.querySelector(`[data-ai-doc="${docId}"]`) as HTMLElement | null;
+    if (!cardEl) return;
+    await moveCursorTo(cardEl, 'Doküman bulundu ✨', false, 450);
+
+    const openBtn = cardEl.querySelector('a') as HTMLAnchorElement | null;
+    if (openBtn) {
+      await moveCursorTo(openBtn, 'Açılıyor...', true, 300);
+      openBtn.click();
+    }
+  };
 
   const runActions = async (actions: StudentAiAction[]) => {
     if (!actions.length) return;
     for (const act of actions) {
       if (act.type === 'navigate' && act.tab) {
-        await moveCursorTo(`[data-ai-stab="${act.tab}"]`, 'Açılıyor...', true);
+        const tabEl = document.querySelector(`[data-ai-stab="${act.tab}"]`) as HTMLElement | null;
+        await moveCursorTo(tabEl, 'Açılıyor...', true);
         onNavigate(act.tab);
         await sleep(300);
       }
 
       if (act.type === 'open_nearest_homework') {
-        await moveCursorTo('[data-ai-stab="assignments"]', 'Ödevler açılıyor...', true);
+        if (pendingAssignments.length === 0) continue;
+        const validTarget = pendingAssignments.find(a => a.id === act.assignmentId) || pendingAssignments[0];
+
+        const tabEl = document.querySelector('[data-ai-stab="assignments"]') as HTMLElement | null;
+        await moveCursorTo(tabEl, 'Ödevler açılıyor...', true);
         onNavigate('assignments');
         await sleep(300);
 
-        const targetId = act.assignmentId || pendingAssignments[0]?.id;
-        if (targetId) {
-          await moveCursorTo(`[data-ai-homework="${targetId}"]`, 'En yakın ödevin ✨', false, 1600);
-        }
+        const hwEl = document.querySelector(`[data-ai-homework="${validTarget.id}"]`) as HTMLElement | null;
+        await moveCursorTo(hwEl, 'En yakın ödevin ✨', false, 1400);
 
         if (act.docId) {
-          await moveCursorTo('[data-ai-stab="documents"]', 'İlgili doküman aranıyor...', true);
-          onNavigate('documents');
-          await sleep(350);
-          await moveCursorTo(`[data-ai-doc="${act.docId}"]`, 'Buradan açabilirsin ✨', false, 2000);
+          await openDocumentCard(act.docId);
         }
       }
 
       if (act.type === 'open_document' && act.docId) {
-        await moveCursorTo('[data-ai-stab="documents"]', 'Dokümanlar açılıyor...', true);
-        onNavigate('documents');
-        await sleep(350);
-        await moveCursorTo(`[data-ai-doc="${act.docId}"]`, 'Buradan açabilirsin ✨', false, 2000);
+        await openDocumentCard(act.docId);
       }
     }
     setCursorVisible(false);
@@ -157,6 +184,7 @@ export const StudentAi: React.FC<StudentAiProps> = ({
             title: a.title,
             dueDate: a.dueDate,
             description: a.description,
+            status: a.status,
           })),
           documents: documents.map(d => ({
             id: d.id,
@@ -170,7 +198,8 @@ export const StudentAi: React.FC<StudentAiProps> = ({
         setMessages(prev => [...prev, { role: 'ai', text: `Hata: ${data?.error || 'Bağlantı kurulamadı.'}` }]);
       } else {
         setMessages(prev => [...prev, { role: 'ai', text: data.reply || 'Hazır!' }]);
-        if (Array.isArray(data.actions) && data.actions.length > 0) {
+        // Öğrenci alakasız bir soru sorduysa imleç kesinlikle oynamasın
+        if (wantsNavigation(text) && Array.isArray(data.actions) && data.actions.length > 0) {
           await runActions(data.actions);
         }
       }
@@ -259,7 +288,7 @@ export const StudentAi: React.FC<StudentAiProps> = ({
 
           <div className="px-3 pb-2 flex flex-wrap gap-1.5">
             <button
-              onClick={() => handleSend('Ödevimi aç ve ilgili doküman varsa göster')}
+              onClick={() => handleSend('Ödevimi aç ve ilgili doküman varsa aç')}
               disabled={loading}
               className="text-[10px] bg-slate-900 hover:bg-slate-800 border border-emerald-500/40 text-emerald-300 px-2 py-1 rounded-lg cursor-pointer font-semibold"
             >
