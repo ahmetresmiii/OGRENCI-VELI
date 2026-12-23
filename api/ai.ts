@@ -1,7 +1,6 @@
 // Dosya yolu: GitHub'da ana dizinde "api/ai.ts"
 // Vercel -> Settings -> Environment Variables içinde GEMINI_API_KEY tanımlı olmalıdır.
 
-// Aralık 2026 itibarıyla aktif hızlı Gemini modelleri
 const MODELS = [
   'gemini-3.1-flash-lite',
   'gemini-3.5-flash-lite',
@@ -53,18 +52,17 @@ async function callGeminiWithFallback(apiKey: string, payload: any) {
   return { ok: false, error: lastError, status: lastStatus };
 }
 
-// Model yanıtında kaçırılmamış tırnak gibi sebeplerle JSON bozulsa bile ham JSON sızmasını engeller
-function safeParseModelResponse(rawText: string): { reply: string; actions: any[] } {
+function safeParseModelResponse(rawText: string): { reply: string; actions: any[]; suggestedVideoId?: string } {
   const cleaned = String(rawText || '').trim();
   try {
     const parsed = JSON.parse(cleaned);
     return {
       reply: String(parsed?.reply || ''),
       actions: Array.isArray(parsed?.actions) ? parsed.actions : [],
+      suggestedVideoId: parsed?.suggestedVideoId ? String(parsed.suggestedVideoId) : undefined,
     };
   } catch {
-    // Bozuk JSON içinden "reply" metnini güvenli şekilde ayıkla
-    const replyMatch = cleaned.match(/"reply"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"actions"|\})/);
+    const replyMatch = cleaned.match(/"reply"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"(?:actions|suggestedVideoId)"|\})/);
     if (replyMatch && replyMatch[1]) {
       const unescaped = replyMatch[1]
         .replace(/\\n/g, '\n')
@@ -73,10 +71,9 @@ function safeParseModelResponse(rawText: string): { reply: string; actions: any[
         .replace(/\\t/g, '  ');
       return { reply: unescaped, actions: [] };
     }
-    // En kötü durumda bile JSON kabuğunu temizle
     const stripped = cleaned
       .replace(/^\s*\{\s*"reply"\s*:\s*"?/i, '')
-      .replace(/"?\s*,\s*"actions"\s*:[\s\S]*$/i, '')
+      .replace(/"?\s*,\s*"(?:actions|suggestedVideoId)"\s*:[\s\S]*$/i, '')
       .replace(/\}\s*$/, '')
       .replace(/\\n/g, '\n')
       .replace(/\\"/g, '"');
@@ -117,16 +114,22 @@ export default async function handler(req: any, res: any) {
         })
       : [];
 
+    const videoDocs = Array.isArray(documents)
+      ? documents.filter((d: any) => String(d?.type || '').toLowerCase() === 'video')
+      : [];
+
     const systemPrompt =
       mode === 'student'
         ? `Sen "DersLink Çalışma Arkadaşı"sın. Bir ortaokul Türkçe öğrencisine sıcak, sabırlı ve anlaşılır şekilde yardım ediyorsun.
 Bugünün tarihi: ${currentDate || new Date().toISOString().slice(0, 10)}
 Yalnızca BEKLEYEN (tamamlanmamış) ödevler (JSON): ${JSON.stringify(pendingAssignments)}
-Mevcut dokümanlar (JSON): ${JSON.stringify(documents)}
+Mevcut tüm dokümanlar (JSON): ${JSON.stringify(documents.map((d: any) => ({ id: d.id, title: d.title, category: d.category, type: d.type })))}
+Konu anlatımı videoları (JSON): ${JSON.stringify(videoDocs.map((d: any) => ({ id: d.id, title: d.title, category: d.category, notes: d.teacherNotes })))}
 
 YALNIZCA geçerli bir JSON nesnesi döndür. Şema:
 {
   "reply": "Samimi, açık, cesaretlendirici Türkçe yanıt",
+  "suggestedVideoId": "Eğer soru yukarıdaki videolardan biriyle ilgiliyse onun id değeri, yoksa null",
   "actions": []
 }
 
@@ -136,14 +139,15 @@ YALNIZCA geçerli bir JSON nesnesi döndür. Şema:
 - { "type": "open_document", "docId": "doküman id" }
 
 Kurallar:
-1. "reply" içinde önemli kavramları **kalın** yazabilir, maddeler ve kısa oklar (→) kullanabilirsin. Örnek verirken çift tırnak (") yerine tek tırnak (') veya «» kullan ki JSON bozulmasın.
-2. Öğrenciler yazım hatası veya kısa cümleler kullanabilir ("dökümalar", "sıfat ne", "fiilimsi"). Ne demek istediğini anlayıp doğal cevap ver.
-3. Konu tanımı veya genel bilgi sorulursa (ör: "sıfat nedir?", "sıfatlardan ipucu ver", "ana düşünce nasıl bulunur?"), konuyu doğrudan, sade ve akılda kalıcı şekilde 2-3 kolay örnekle anlat; istersen sonunda 1 mini deneme sorusu sor.
-4. Ödev/test sorusu sorulursa doğrudan şıkkı söylemek yerine ipucu verip adım adım birlikte çözdür.
-5. Öğrenci ödevlerden bağımsız bir konu/soru soruyorsa "actions" MUTLAKA boş [] olsun! Ödev veya doküman sekmesine ASLA gitme.
-6. Yalnızca öğrenci açıkça "ödevimi aç", "en yakın ödevim", "dokümanları aç", "takvime git", "sınavları göster" gibi bir gezinme/açma isteği yazdıysa ilgili action'ı ekle.
-7. Bekleyen ödev yoksa ve öğrenci ödevini açmanı isterse "actions" boş [] döndür ve tüm ödevlerini tamamladığını kutla.
-8. Kesinlikle yönetici/öğretmen işlemi veya veri değiştirme komutu üretme.`
+1. "reply" içinde önemli kavramları **kalın** yazabilir, maddeler ve kısa oklar (→) kullanabilirsin. Örnek verirken çift tırnak (") yerine tek tırnak (') veya «» kullan.
+2. Öğrencinin sorduğu konu yukarıdaki "Konu anlatımı videoları" listesindeki bir videoyla ilgiliyse:
+   - Konuyu "reply" içinde sade ve örnekli şekilde mutlaka anlat.
+   - "suggestedVideoId" alanına o videonun "id" değerini yaz (sohbetin altında 'Konu Anlatımını Aç' kartı çıkacak).
+   - Öğrenci sekme açmanı istemediyse "actions" boş [] kalsın!
+3. Konu tanımı/genel bilgi sorulursa doğrudan sade ve 2-3 örnekle anlat; ödev/test şıklarında ise doğrudan cevap yerine ipucu ver.
+4. Yalnızca öğrenci açıkça "ödevimi aç", "en yakın ödevim", "dokümanları aç", "takvime git", "sınavları göster" gibi bir gezinme/açma isteği yazdıysa ilgili action'ı ekle.
+5. Bekleyen ödev yoksa ve öğrenci ödevini açmanı isterse "actions" boş [] döndür ve tüm ödevlerini tamamladığını kutla.
+6. Kesinlikle yönetici/öğretmen işlemi veya veri değiştirme komutu üretme.`
         : `Sen "DersLink AI", bir Türkçe öğretmeninin yönetim panelinde çalışan, ekranda kendi imleciyle sekmeleri açıp formları doldurabilen akıllı bir asistansın.
 
 Bugünün tarihi: ${currentDate || new Date().toISOString().slice(0, 10)}
@@ -197,9 +201,23 @@ Kurallar:
           )
         : parsed.actions;
 
+    // Eşleşen video varsa doğrudan sunucudan title ve url ile döndür
+    let suggestedVideo: { id: string; title: string; url: string } | null = null;
+    if (mode === 'student' && parsed.suggestedVideoId) {
+      const foundVid = videoDocs.find((d: any) => d.id === parsed.suggestedVideoId);
+      if (foundVid && typeof foundVid.url === 'string' && /^https?:\/\//i.test(foundVid.url)) {
+        suggestedVideo = {
+          id: foundVid.id,
+          title: String(foundVid.title || 'Konu Anlatımı'),
+          url: foundVid.url,
+        };
+      }
+    }
+
     return res.status(200).json({
       reply: parsed.reply || 'Hazır!',
       actions: safeActions,
+      suggestedVideo,
     });
   } catch {
     return res.status(500).json({
