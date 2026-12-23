@@ -1,6 +1,53 @@
 // Dosya yolu: GitHub'da ana dizinde "api/ai.ts"
 // Vercel -> Settings -> Environment Variables içinde GEMINI_API_KEY tanımlı olmalıdır.
 
+const MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+  'gemini-flash-latest',
+];
+
+async function callGeminiWithFallback(apiKey: string, payload: any) {
+  let lastError = 'Sunucu şu an yoğun.';
+  let lastStatus = 503;
+
+  for (const model of MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      const data = await res.json();
+      if (res.ok) return { ok: true, data, status: 200 };
+
+      const msg = String(data?.error?.message || '');
+      lastError = msg || lastError;
+      lastStatus = res.status;
+
+      // Yoğunluk (503/429) veya model bulunamama (404) durumunda sıradaki modeli dene
+      if (
+        res.status === 503 ||
+        res.status === 429 ||
+        res.status === 404 ||
+        msg.toLowerCase().includes('high demand') ||
+        msg.toLowerCase().includes('overloaded') ||
+        msg.toLowerCase().includes('no longer available')
+      ) {
+        continue;
+      }
+      return { ok: false, error: msg || 'API hatası', status: res.status };
+    } catch (e: any) {
+      lastError = e?.message || lastError;
+    }
+  }
+  return { ok: false, error: lastError, status: lastStatus };
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Yalnızca POST desteklenir.' });
@@ -37,14 +84,14 @@ export default async function handler(req: any, res: any) {
 
     const systemPrompt =
       mode === 'student'
-        ? `Sen "DersLink Çalışma Arkadaşı"sın. Bir ortaokul Türkçe öğrencisine yardım ediyorsun.
+        ? `Sen "DersLink Çalışma Arkadaşı"sın. Bir ortaokul Türkçe öğrencisine sıcak, sabırlı ve anlaşılır şekilde yardım ediyorsun.
 Bugünün tarihi: ${currentDate || new Date().toISOString().slice(0, 10)}
 Yalnızca BEKLEYEN (tamamlanmamış) ödevler (JSON): ${JSON.stringify(pendingAssignments)}
 Mevcut dokümanlar (JSON): ${JSON.stringify(documents)}
 
 YALNIZCA geçerli bir JSON nesnesi döndür. Şema:
 {
-  "reply": "Samimi, cesaretlendirici ve kısa Türkçe yanıt",
+  "reply": "Samimi, açık, cesaretlendirici Türkçe yanıt",
   "actions": []
 }
 
@@ -53,12 +100,14 @@ YALNIZCA geçerli bir JSON nesnesi döndür. Şema:
 - { "type": "open_nearest_homework", "assignmentId": "ödev id", "docId": "varsa ilgili doküman id" }
 - { "type": "open_document", "docId": "doküman id" }
 
-ÇOK ÖNEMLİ KURALLAR:
-1. Öğrenci ödevlerden bağımsız bir soru sorarsa (ör: "fiilimsiler nedir?", "ana düşünce nasıl bulunur?", "bu soruyu çözer misin?", sohbet, konu anlatımı), "actions" MUTLAKA boş [] olsun! Ödevler veya dokümanlar sekmesine ASLA gitme.
-2. Yalnızca öğrenci açıkça "ödevimi aç", "en yakın ödevim", "ödevime git", "dokümanı aç", "takvime git", "sınavları göster" gibi bir gezinme/açma komutu verdiğinde ilgili action'ı ekle.
-3. Tamamlanmış ödevler zaten listeden çıkarılmıştır; yalnızca yukarıdaki bekleyen ödevlerden son tarihi en yakın olanı seç. Bekleyen ödev yoksa "actions" boş [] döndür ve tüm ödevlerini tamamladığını söyle.
-4. Ödev veya test sorularının doğrudan cevabını hemen verme! Öğrenciyi düşündüren kısa ipuçları ve adım adım açıklamalar ver.
-5. Kesinlikle yönetici/öğretmen işlemi veya veri değiştirme komutu üretme.`
+Kurallar:
+1. Öğrenciler yazım hatası veya kısa cümleler kullanabilir ("dökümalar", "sıfat ne", "fiilimsi"). Ne demek istediğini anlayıp doğal cevap ver.
+2. Konu tanımı veya genel bilgi sorulursa (ör: "sıfat nedir?", "sıfat ne demek?", "ana düşünce nasıl bulunur?"), konuyu doğrudan, sade ve akılda kalıcı şekilde 2-3 kolay örnekle anlat; istersen sonunda 1 mini deneme sorusu sor.
+3. Ödev/test sorusu sorulursa doğrudan şıkkı söylemek yerine ipucu verip adım adım birlikte çözdür.
+4. Öğrenci ödevlerden bağımsız bir konu/soru soruyorsa "actions" MUTLAKA boş [] olsun! Ödev veya doküman sekmesine ASLA gitme.
+5. Yalnızca öğrenci açıkça "ödevimi aç", "en yakın ödevim", "dokümanları aç", "takvime git", "sınavları göster" gibi bir gezinme/açma isteği yazdıysa ilgili action'ı ekle.
+6. Bekleyen ödev yoksa ve öğrenci ödevini açmanı isterse "actions" boş [] döndür ve tüm ödevlerini tamamladığını kutla.
+7. Kesinlikle yönetici/öğretmen işlemi veya veri değiştirme komutu üretme.`
         : `Sen "DersLink AI", bir Türkçe öğretmeninin yönetim panelinde çalışan, ekranda kendi imleciyle sekmeleri açıp formları doldurabilen akıllı bir asistansın.
 
 Bugünün tarihi: ${currentDate || new Date().toISOString().slice(0, 10)}
@@ -84,30 +133,25 @@ Kurallar:
 - Formu yalnızca doldur; gönderme onayını her zaman öğretmen verir. "reply" içinde kontrol edip kaydedebileceğini belirt.
 - Yalnızca sohbet veya Türkçe soru çözümü istendiyse "actions" dizisini boş [] bırak.`;
 
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: String(message) }] }],
-          generationConfig: {
-            temperature: mode === 'student' ? 0.3 : 0.4,
-            responseMimeType: 'application/json',
-          },
-        }),
-      }
-    );
+    const result = await callGeminiWithFallback(apiKey, {
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: 'user', parts: [{ text: String(message) }] }],
+      generationConfig: {
+        temperature: mode === 'student' ? 0.45 : 0.4,
+        responseMimeType: 'application/json',
+      },
+    });
 
-    const data = await geminiRes.json();
-    if (!geminiRes.ok) {
-      return res.status(geminiRes.status).json({
-        error: data?.error?.message || 'Gemini API hatası oluştu.',
+    if (!result.ok) {
+      return res.status(result.status).json({
+        error:
+          mode === 'student'
+            ? 'Şu an çok yoğunluk var, birazdan tekrar dener misin? Bu arada başka bir Türkçe konusu da seçebilirsin.'
+            : result.error,
       });
     }
 
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+    const rawText = result.data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
     let parsed: any;
     try {
       parsed = JSON.parse(rawText);
@@ -129,7 +173,7 @@ Kurallar:
     });
   } catch (err: any) {
     return res.status(500).json({
-      error: err?.message || 'Sunucu hatası oluştu.',
+      error: 'Şu an geçici bir sorun oldu. Lütfen birazdan tekrar deneyin.',
     });
   }
 }
