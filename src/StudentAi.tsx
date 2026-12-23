@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Send, X, GraduationCap, Loader2, MousePointer2, Maximize2, Minimize2 } from 'lucide-react';
+import { Sparkles, Send, X, GraduationCap, Loader2, MousePointer2, Maximize2, Minimize2, PlayCircle, ExternalLink } from 'lucide-react';
 
 type StudentTab = 'dashboard' | 'documents' | 'assignments' | 'exams' | 'calendar';
 
@@ -15,6 +15,9 @@ interface StudentDoc {
   id: string;
   title: string;
   category?: string;
+  type?: string;
+  url?: string;
+  teacherNotes?: string;
 }
 
 interface StudentAiAction {
@@ -35,6 +38,7 @@ interface StudentAiProps {
 interface Msg {
   role: 'user' | 'ai';
   text: string;
+  suggestedVideo?: { id: string; title: string; url: string } | null;
 }
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -233,6 +237,9 @@ export const StudentAi: React.FC<StudentAiProps> = ({
             id: d.id,
             title: d.title,
             category: d.category,
+            type: d.type,
+            url: d.url,
+            teacherNotes: d.teacherNotes,
           })),
         }),
       });
@@ -258,7 +265,7 @@ export const StudentAi: React.FC<StudentAiProps> = ({
         }
       } else {
         const replyText = data.reply || 'Hazır!';
-        setMessages(prev => [...prev, { role: 'ai', text: replyText }]);
+        setMessages(prev => [...prev, { role: 'ai', text: replyText, suggestedVideo: data.suggestedVideo || null }]);
         onLogChat?.(text, replyText);
         if (wantsNavigation(text) && Array.isArray(data.actions) && data.actions.length > 0) {
           await runActions(data.actions);
@@ -344,6 +351,23 @@ export const StudentAi: React.FC<StudentAiProps> = ({
                   }`}
                 >
                   {m.role === 'ai' ? renderRichText(m.text) : m.text}
+                  {m.role === 'ai' && m.suggestedVideo && /^https?:\/\//i.test(m.suggestedVideo.url) && (
+                    <a
+                      href={m.suggestedVideo.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2.5 flex items-center justify-between gap-2 bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 border border-amber-500/50 rounded-xl px-3 py-2 text-amber-300 transition-all group"
+                    >
+                      <span className="flex items-center space-x-2 min-w-0">
+                        <PlayCircle className="h-4 w-4 text-amber-400 shrink-0" />
+                        <span className="flex flex-col min-w-0">
+                          <span className="text-[11px] font-bold text-white leading-tight">Konu Anlatımını Aç</span>
+                          <span className="text-[10px] text-amber-300/90 truncate">{m.suggestedVideo.title}</span>
+                        </span>
+                      </span>
+                      <ExternalLink className="h-3.5 w-3.5 text-amber-400 shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                    </a>
+                  )}
                 </div>
               </div>
             ))}
