@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect } from 'react';
 import { initializeApp } from "firebase/app";
 import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs, updateDoc, deleteField, query, where } from "firebase/firestore";
@@ -2000,9 +1999,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                         rows={6}
                         value={bulkYoutubeText}
                         onChange={(e) => setBulkYoutubeText(e.target.value)}
-                        placeholder={"https://youtu.be/...
-https://www.youtube.com/watch?v=...
-https://youtu.be/..."}
+                        placeholder={"https://youtu.be/...\nhttps://www.youtube.com/watch?v=...\nhttps://youtu.be/..."}
                         className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-xs text-white focus:outline-none focus:border-rose-500 font-mono"
                       />
                       <p className="text-[11px] text-slate-400 mt-1.5">
