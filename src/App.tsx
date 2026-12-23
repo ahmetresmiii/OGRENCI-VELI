@@ -1688,6 +1688,72 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
               </div>
             )}
 
+            {teacherTab === 'aiLogs' && (
+              <div className="space-y-6 bg-slate-950/80 p-6 rounded-2xl border border-emerald-500/30 backdrop-blur">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-bold text-white flex items-center space-x-2">
+                      <Sparkles className="h-5 w-5 text-emerald-400" />
+                      <span>Öğrenci AI Sohbet Geçmişi</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-1">Öğrencilerin Çalışma Arkadaşı ile yaptığı tüm konuşmalar burada gerçek zamanlı görünür.</p>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <select
+                      value={aiLogFilter}
+                      onChange={(e) => setAiLogFilter(e.target.value)}
+                      className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                    >
+                      <option value="all">Tüm Öğrenciler ({aiLogs.length})</option>
+                      {students.map(s => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({aiLogs.filter(l => l.studentId === s.id).length})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {aiLogs.filter(l => aiLogFilter === 'all' || l.studentId === aiLogFilter).length === 0 ? (
+                  <div className="p-8 text-center text-slate-500 bg-slate-900/50 rounded-xl border border-dashed border-slate-700 text-xs">
+                    Henüz kaydedilmiş öğrenci AI sohbeti yok.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {aiLogs
+                      .filter(l => aiLogFilter === 'all' || l.studentId === aiLogFilter)
+                      .map(log => (
+                        <div key={log.id} className="bg-slate-900 p-4 rounded-xl border border-slate-700/80 space-y-2.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
+                              👤 {log.studentName || 'Öğrenci'}
+                            </span>
+                            <div className="flex items-center space-x-2">
+                              <span className="text-slate-400 font-mono">{log.createdAt}</span>
+                              <button
+                                onClick={() => deleteDocFromFirebase('aiLogs', log.id)}
+                                className="text-rose-400 hover:text-rose-300 text-xs cursor-pointer px-1.5 py-0.5 rounded hover:bg-rose-500/10"
+                                title="Sil"
+                              >
+                                Sil
+                              </button>
+                            </div>
+                          </div>
+                          <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 text-xs">
+                            <span className="text-amber-400 font-bold">Öğrenci: </span>
+                            <span className="text-slate-100 whitespace-pre-wrap">{log.userText}</span>
+                          </div>
+                          <div className="bg-emerald-950/30 p-2.5 rounded-lg border border-emerald-500/20 text-xs text-slate-100">
+                            <span className="text-emerald-400 font-bold block mb-1">AI Yanıtı:</span>
+                            {renderRichText(log.aiReply || '')}
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            )}
+
           </div>
         )}
 
@@ -2180,72 +2246,6 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                         )}
                       </div>
                     ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {teacherTab === 'aiLogs' && (
-              <div className="space-y-6 bg-slate-950/80 p-6 rounded-2xl border border-emerald-500/30 backdrop-blur">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-lg font-bold text-white flex items-center space-x-2">
-                      <Sparkles className="h-5 w-5 text-emerald-400" />
-                      <span>Öğrenci AI Sohbet Geçmişi</span>
-                    </h3>
-                    <p className="text-xs text-slate-400 mt-1">Öğrencilerin Çalışma Arkadaşı ile yaptığı tüm konuşmalar burada gerçek zamanlı görünür.</p>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <select
-                      value={aiLogFilter}
-                      onChange={(e) => setAiLogFilter(e.target.value)}
-                      className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
-                    >
-                      <option value="all">Tüm Öğrenciler ({aiLogs.length})</option>
-                      {students.map(s => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} ({aiLogs.filter(l => l.studentId === s.id).length})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {aiLogs.filter(l => aiLogFilter === 'all' || l.studentId === aiLogFilter).length === 0 ? (
-                  <div className="p-8 text-center text-slate-500 bg-slate-900/50 rounded-xl border border-dashed border-slate-700 text-xs">
-                    Henüz kaydedilmiş öğrenci AI sohbeti yok.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {aiLogs
-                      .filter(l => aiLogFilter === 'all' || l.studentId === aiLogFilter)
-                      .map(log => (
-                        <div key={log.id} className="bg-slate-900 p-4 rounded-xl border border-slate-700/80 space-y-2.5">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
-                              👤 {log.studentName || 'Öğrenci'}
-                            </span>
-                            <div className="flex items-center space-x-2">
-                              <span className="text-slate-400 font-mono">{log.createdAt}</span>
-                              <button
-                                onClick={() => deleteDocFromFirebase('aiLogs', log.id)}
-                                className="text-rose-400 hover:text-rose-300 text-xs cursor-pointer px-1.5 py-0.5 rounded hover:bg-rose-500/10"
-                                title="Sil"
-                              >
-                                Sil
-                              </button>
-                            </div>
-                          </div>
-                          <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 text-xs">
-                            <span className="text-amber-400 font-bold">Öğrenci: </span>
-                            <span className="text-slate-100 whitespace-pre-wrap">{log.userText}</span>
-                          </div>
-                          <div className="bg-emerald-950/30 p-2.5 rounded-lg border border-emerald-500/20 text-xs text-slate-100">
-                            <span className="text-emerald-400 font-bold block mb-1">AI Yanıtı:</span>
-                            {renderRichText(log.aiReply || '')}
-                          </div>
-                        </div>
-                      ))}
                   </div>
                 )}
               </div>
