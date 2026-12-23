@@ -1,0 +1,310 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { Sparkles, Send, X, GraduationCap, Loader2, MousePointer2 } from 'lucide-react';
+
+type StudentTab = 'dashboard' | 'documents' | 'assignments' | 'exams' | 'calendar';
+
+interface StudentAssignment {
+  id: string;
+  title: string;
+  dueDate: string;
+  description: string;
+  status: string;
+}
+
+interface StudentDoc {
+  id: string;
+  title: string;
+  category?: string;
+}
+
+interface StudentAiAction {
+  type: 'navigate' | 'open_nearest_homework' | 'open_document';
+  tab?: StudentTab;
+  assignmentId?: string;
+  docId?: string;
+}
+
+interface StudentAiProps {
+  studentName?: string;
+  assignments: StudentAssignment[];
+  documents: StudentDoc[];
+  onNavigate: (tab: StudentTab) => void;
+}
+
+interface Msg {
+  role: 'user' | 'ai';
+  text: string;
+}
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+export const StudentAi: React.FC<StudentAiProps> = ({
+  studentName,
+  assignments,
+  documents,
+  onNavigate,
+}) => {
+  const first = studentName?.split(' ')[0] || 'Merhaba';
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [messages, setMessages] = useState<Msg[]>([
+    {
+      role: 'ai',
+      text: `${first}! "Ödevimi aç" dersen en yakın ödevini bulup gösterebilir, ilgili dokümanı açabilirim. Takıldığın sorularda da ipucu veririm!`,
+    },
+  ]);
+
+  const [cursorVisible, setCursorVisible] = useState(false);
+  const [cursorPos, setCursorPos] = useState({ x: 80, y: 80 });
+  const [cursorLabel, setCursorLabel] = useState('Çalışma Arkadaşı');
+  const [clicking, setClicking] = useState(false);
+  const listEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, open]);
+
+  const moveCursorTo = async (selector: string, label: string, clickEffect = true, holdMs = 260) => {
+    const el = document.querySelector(selector) as HTMLElement | null;
+    if (!el) return null;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    await sleep(220);
+    const rect = el.getBoundingClientRect();
+    setCursorVisible(true);
+    setCursorLabel(label);
+    setCursorPos({
+      x: Math.max(16, Math.min(window.innerWidth - 170, rect.left + rect.width / 2)),
+      y: Math.max(16, Math.min(window.innerHeight - 40, rect.top + rect.height / 2)),
+    });
+    await sleep(600);
+
+    const prevShadow = el.style.boxShadow;
+    const prevTransition = el.style.transition;
+    el.style.transition = 'box-shadow 0.25s ease';
+    el.style.boxShadow = '0 0 0 3px rgba(16, 185, 129, 0.95), 0 0 24px rgba(20, 184, 166, 0.55)';
+
+    if (clickEffect) {
+      setClicking(true);
+      await sleep(170);
+      setClicking(false);
+    }
+
+    await sleep(holdMs);
+    el.style.boxShadow = prevShadow;
+    el.style.transition = prevTransition;
+    return el;
+  };
+
+  const pendingAssignments = assignments
+    .filter(a => a.status === 'Bekliyor')
+    .sort((a, b) => (a.dueDate || '9999-99-99').localeCompare(b.dueDate || '9999-99-99'));
+
+  const runActions = async (actions: StudentAiAction[]) => {
+    if (!actions.length) return;
+    for (const act of actions) {
+      if (act.type === 'navigate' && act.tab) {
+        await moveCursorTo(`[data-ai-stab="${act.tab}"]`, 'Açılıyor...', true);
+        onNavigate(act.tab);
+        await sleep(300);
+      }
+
+      if (act.type === 'open_nearest_homework') {
+        await moveCursorTo('[data-ai-stab="assignments"]', 'Ödevler açılıyor...', true);
+        onNavigate('assignments');
+        await sleep(300);
+
+        const targetId = act.assignmentId || pendingAssignments[0]?.id;
+        if (targetId) {
+          await moveCursorTo(`[data-ai-homework="${targetId}"]`, 'En yakın ödevin ✨', false, 1600);
+        }
+
+        if (act.docId) {
+          await moveCursorTo('[data-ai-stab="documents"]', 'İlgili doküman aranıyor...', true);
+          onNavigate('documents');
+          await sleep(350);
+          await moveCursorTo(`[data-ai-doc="${act.docId}"]`, 'Buradan açabilirsin ✨', false, 2000);
+        }
+      }
+
+      if (act.type === 'open_document' && act.docId) {
+        await moveCursorTo('[data-ai-stab="documents"]', 'Dokümanlar açılıyor...', true);
+        onNavigate('documents');
+        await sleep(350);
+        await moveCursorTo(`[data-ai-doc="${act.docId}"]`, 'Buradan açabilirsin ✨', false, 2000);
+      }
+    }
+    setCursorVisible(false);
+  };
+
+  const handleSend = async (customText?: string) => {
+    const text = (customText ?? input).trim();
+    if (!text || loading) return;
+    if (!customText) setInput('');
+    setMessages(prev => [...prev, { role: 'user', text }]);
+    setLoading(true);
+
+    try {
+      const res = await fetch('/api/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: text,
+          mode: 'student',
+          currentDate: new Date().toISOString().slice(0, 10),
+          assignments: pendingAssignments.map(a => ({
+            id: a.id,
+            title: a.title,
+            dueDate: a.dueDate,
+            description: a.description,
+          })),
+          documents: documents.map(d => ({
+            id: d.id,
+            title: d.title,
+            category: d.category,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setMessages(prev => [...prev, { role: 'ai', text: `Hata: ${data?.error || 'Bağlantı kurulamadı.'}` }]);
+      } else {
+        setMessages(prev => [...prev, { role: 'ai', text: data.reply || 'Hazır!' }]);
+        if (Array.isArray(data.actions) && data.actions.length > 0) {
+          await runActions(data.actions);
+        }
+      }
+    } catch {
+      setMessages(prev => [...prev, { role: 'ai', text: 'Bağlantı kurulamadı, biraz sonra tekrar dene.' }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <>
+      {cursorVisible && (
+        <div
+          className="fixed z-[9999] pointer-events-none transition-all duration-500 ease-out"
+          style={{ left: cursorPos.x, top: cursorPos.y }}
+        >
+          <div className="relative flex items-start">
+            {clicking && (
+              <span className="absolute -left-3 -top-3 w-8 h-8 rounded-full border-2 border-emerald-400 animate-ping" />
+            )}
+            <MousePointer2
+              className={`h-6 w-6 text-emerald-400 drop-shadow-[0_0_8px_rgba(16,185,129,0.95)] fill-teal-600 transition-transform ${
+                clicking ? 'scale-75' : 'scale-100'
+              }`}
+            />
+            <span className="ml-1 mt-3 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 text-[10px] font-bold shadow-lg whitespace-nowrap flex items-center space-x-1">
+              <Sparkles className="h-2.5 w-2.5" />
+              <span>{cursorLabel}</span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {!open && (
+        <button
+          onClick={() => setOpen(true)}
+          className="fixed bottom-5 right-5 z-[9990] bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 text-white font-bold px-4 py-3 rounded-2xl shadow-2xl flex items-center space-x-2 text-xs cursor-pointer transition-transform hover:scale-105 border border-white/20"
+        >
+          <Sparkles className="h-4 w-4" />
+          <span>Çalışma Arkadaşı</span>
+        </button>
+      )}
+
+      {open && (
+        <div className="fixed bottom-5 right-5 z-[9990] w-[340px] max-w-[calc(100vw-24px)] h-[440px] max-h-[calc(100vh-40px)] bg-slate-950/95 border border-emerald-500/40 rounded-2xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-xl">
+          <div className="p-3 bg-gradient-to-r from-slate-900 to-emerald-950/80 border-b border-slate-700/60 flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white shadow">
+                <GraduationCap className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-white leading-tight">DersLink Çalışma Arkadaşı</p>
+                <p className="text-[10px] text-emerald-300">Canlı imleç • Ödev & ipucu</p>
+              </div>
+            </div>
+            <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-white p-1 cursor-pointer">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs">
+            {messages.map((m, i) => (
+              <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div
+                  className={`max-w-[85%] px-3 py-2 rounded-xl whitespace-pre-wrap leading-relaxed ${
+                    m.role === 'user'
+                      ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-medium'
+                      : 'bg-slate-900 border border-slate-700/70 text-slate-100'
+                  }`}
+                >
+                  {m.text}
+                </div>
+              </div>
+            ))}
+            {loading && (
+              <div className="flex justify-start">
+                <div className="bg-slate-900 border border-slate-700/70 text-emerald-300 px-3 py-2 rounded-xl flex items-center space-x-2">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Bakıyorum...</span>
+                </div>
+              </div>
+            )}
+            <div ref={listEndRef} />
+          </div>
+
+          <div className="px-3 pb-2 flex flex-wrap gap-1.5">
+            <button
+              onClick={() => handleSend('Ödevimi aç ve ilgili doküman varsa göster')}
+              disabled={loading}
+              className="text-[10px] bg-slate-900 hover:bg-slate-800 border border-emerald-500/40 text-emerald-300 px-2 py-1 rounded-lg cursor-pointer font-semibold"
+            >
+              Ödevimi aç
+            </button>
+            <button
+              onClick={() => handleSend('Fiilimsileri kısaca anlatıp 1 kolay örnek sorar mısın?')}
+              disabled={loading}
+              className="text-[10px] bg-slate-900 hover:bg-slate-800 border border-teal-500/30 text-teal-300 px-2 py-1 rounded-lg cursor-pointer"
+            >
+              Fiilimsiler ipucu
+            </button>
+            <button
+              onClick={() => handleSend('Takvimimi aç')}
+              disabled={loading}
+              className="text-[10px] bg-slate-900 hover:bg-slate-800 border border-slate-600 text-slate-300 px-2 py-1 rounded-lg cursor-pointer"
+            >
+              Takvim
+            </button>
+          </div>
+
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              handleSend();
+            }}
+            className="p-2.5 border-t border-slate-800 flex items-center space-x-2 bg-slate-950"
+          >
+            <input
+              type="text"
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              placeholder="Örn: Ödevimi aç / Fiilimsiler nedir?"
+              className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+            />
+            <button
+              type="submit"
+              disabled={loading || !input.trim()}
+              className="bg-gradient-to-r from-emerald-500 to-teal-500 disabled:opacity-40 text-white p-2 rounded-xl cursor-pointer"
+            >
+              <Send className="h-4 w-4" />
+            </button>
+          </form>
+        </div>
+      )}
+    </>
+  );
+};
