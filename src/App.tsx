@@ -147,9 +147,12 @@ export default function App() {
 
   // Tab views
   const [teacherTab, setTeacherTab] = useState<'dashboard' | 'students' | 'parents' | 'documents' | 'assignments' | 'summaries' | 'calendar' | 'aiLogs' | 'addFile'>('dashboard');
+  const [videoMode, setVideoMode] = useState<'upload' | 'link'>('upload');
   const [videoTitle, setVideoTitle] = useState('');
   const [videoTags, setVideoTags] = useState('');
   const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoLink, setVideoLink] = useState('');
+  const [videoProgress, setVideoProgress] = useState(0);
   const [videoUploading, setVideoUploading] = useState(false);
   const [videoStatus, setVideoStatus] = useState('');
   const [aiLogs, setAiLogs] = useState<any[]>([]);
@@ -747,40 +750,121 @@ const uploadToCloudinary = async (file: File): Promise<string> => {
   return data.secure_url;
 };
 
-const uploadVideoToCloudinary = async (file: File): Promise<string> => {
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('upload_preset', 'derslik');
+const MAX_CLOUDINARY_FREE_VIDEO_BYTES = 100 * 1024 * 1024; // 100 MB (Cloudinary Free plan sınırı)
 
-  const response = await fetch(
-    'https://api.cloudinary.com/v1_1/vnpkeqxg/auto/upload',
-    {
-      method: 'POST',
-      body: formData
-    }
-  );
+const uploadVideoToCloudinary = async (
+  file: File,
+  onProgress?: (pct: number, part: number, totalParts: number) => void
+): Promise<string> => {
+  const chunkSize = 10 * 1024 * 1024; // 10 MB parçalar halinde yükle
+  const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
+  const uniqueUploadId = `derslink_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  let secureUrl = '';
 
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(
-      errorData?.error?.message || `Cloudinary video hata kodu: ${response.status}`
+  for (let i = 0; i < totalChunks; i++) {
+    const start = i * chunkSize;
+    const end = Math.min(file.size, start + chunkSize);
+    const chunk = file.slice(start, end);
+
+    const formData = new FormData();
+    formData.append('file', chunk, file.name);
+    formData.append('upload_preset', 'derslik');
+
+    const response = await fetch(
+      'https://api.cloudinary.com/v1_1/vnpkeqxg/video/upload',
+      {
+        method: 'POST',
+        headers: {
+          'X-Unique-Upload-Id': uniqueUploadId,
+          'Content-Range': `bytes ${start}-${end - 1}/${file.size}`
+        },
+        body: formData
+      }
     );
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      const msg = errorData?.error?.message || `Cloudinary video hata kodu: ${response.status}`;
+      throw new Error(msg);
+    }
+
+    const data = await response.json();
+    if (data?.secure_url) {
+      secureUrl = data.secure_url;
+    }
+    if (onProgress) {
+      const pct = Math.round(((i + 1) / totalChunks) * 100);
+      onProgress(pct, i + 1, totalChunks);
+    }
   }
 
-  const data = await response.json();
-  return data.secure_url;
+  if (!secureUrl) {
+    throw new Error('Cloudinary video bağlantısı döndürmedi.');
+  }
+  return secureUrl;
 };
 
 const handleUploadVideoDoc = async (e: React.FormEvent) => {
   e.preventDefault();
-  if (!videoTitle.trim() || !videoFile) {
-    setVideoStatus('Lütfen video başlığı ve bir video dosyası seçin.');
+  if (!videoTitle.trim()) {
+    setVideoStatus('Hata: Lütfen video / konu başlığını yazın.');
     return;
   }
+
+  if (videoMode === 'link') {
+    const cleanedUrl = videoLink.trim();
+    if (!cleanedUrl || !/^https?:\/\/.+/i.test(cleanedUrl)) {
+      setVideoStatus('Hata: Lütfen https:// ile başlayan geçerli bir video bağlantısı yapıştırın.');
+      return;
+    }
+    setVideoUploading(true);
+    setVideoStatus('Video bağlantısı kaydediliyor...');
+    try {
+      const id = `doc_${Date.now()}`;
+      await saveDocToFirebase('documents', id, {
+        id,
+        title: videoTitle.trim(),
+        category: 'Konu Anlatım Videosu',
+        type: 'video',
+        url: cleanedUrl,
+        fileName: `${videoTitle.trim()} (Bağlantı)`,
+        teacherNotes: videoTags.trim() || videoTitle.trim(),
+        createdAt: new Date().toLocaleDateString('tr-TR'),
+        targetStudentIds: [],
+      });
+      setVideoTitle('');
+      setVideoTags('');
+      setVideoLink('');
+      setVideoStatus('✅ Video bağlantısı başarıyla kaydedildi! Öğrenci bu konuyu sorduğunda AI altında "Konu Anlatımını Aç" kartını gösterecek.');
+    } catch (err: any) {
+      setVideoStatus(`Hata: ${err?.message || 'Video bağlantısı kaydedilemedi.'}`);
+    } finally {
+      setVideoUploading(false);
+    }
+    return;
+  }
+
+  if (!videoFile) {
+    setVideoStatus('Hata: Lütfen bir video dosyası seçin.');
+    return;
+  }
+
+  if (videoFile.size > MAX_CLOUDINARY_FREE_VIDEO_BYTES) {
+    const mb = (videoFile.size / (1024 * 1024)).toFixed(1);
+    setVideoStatus(
+      `Hata: Seçtiğin video ${mb} MB. Cloudinary ücretsiz planı en fazla 100 MB video kabul eder. Videoyu küçültüp tekrar yükleyebilir ya da üstteki "Link Ekle (100 MB Üstü)" sekmesinden YouTube (Liste Dışı) / Google Drive bağlantısını ekleyebilirsin.`
+    );
+    return;
+  }
+
   setVideoUploading(true);
-  setVideoStatus('Video yükleniyor, lütfen bekleyin...');
+  setVideoProgress(0);
+  setVideoStatus('Video parçalara ayrılarak yükleniyor, lütfen sayfayı kapatmayın...');
   try {
-    const url = await uploadVideoToCloudinary(videoFile);
+    const url = await uploadVideoToCloudinary(videoFile, (pct, part, totalParts) => {
+      setVideoProgress(pct);
+      setVideoStatus(`Yükleniyor: Parça ${part}/${totalParts} (%${pct})`);
+    });
     const id = `doc_${Date.now()}`;
     await saveDocToFirebase('documents', id, {
       id,
@@ -796,9 +880,14 @@ const handleUploadVideoDoc = async (e: React.FormEvent) => {
     setVideoTitle('');
     setVideoTags('');
     setVideoFile(null);
+    setVideoProgress(100);
     setVideoStatus('✅ Video başarıyla yüklendi! Öğrenci bu konuyu sorduğunda AI altında "Konu Anlatımını Aç" kartını gösterecek.');
   } catch (err: any) {
-    setVideoStatus(`Hata: ${err?.message || 'Video yüklenemedi.'}`);
+    const rawMsg = err?.message || 'Video yüklenemedi.';
+    const friendlyMsg = /networkerror|failed to fetch/i.test(rawMsg)
+      ? 'Bağlantı kesildi veya sunucu isteği reddetti. Dosya 100 MB sınırını aşıyor olabilir ya da internet bağlantısı kopmuş olabilir.'
+      : rawMsg;
+    setVideoStatus(`Hata: ${friendlyMsg}`);
   } finally {
     setVideoUploading(false);
   }
@@ -1755,14 +1844,32 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
 
             {teacherTab === 'addFile' && (
               <div className="space-y-6 bg-slate-950/80 p-6 rounded-2xl border border-amber-500/30 backdrop-blur">
-                <div>
-                  <h3 className="text-lg font-bold text-white flex items-center space-x-2">
-                    <FileText className="h-5 w-5 text-amber-400" />
-                    <span>Konu Anlatım Videosu Yükle</span>
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Yüklediğin MP4 videolar doğrudan Cloudinary'ye kaydedilir. Öğrenci ilgili konuyu Çalışma Arkadaşı'na sorduğunda AI konuyu anlatıp altında <strong>Konu Anlatımını Aç</strong> kartını gösterir.
-                  </p>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-bold text-white flex items-center space-x-2">
+                      <FileText className="h-5 w-5 text-amber-400" />
+                      <span>Konu Anlatım Videosu Ekle</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-1">
+                      100 MB altındaki videoları doğrudan yükleyebilir, 100 MB üstü büyük videoları YouTube (Liste Dışı) veya Google Drive bağlantısı olarak ekleyebilirsin. Öğrenci ilgili konuyu sorduğunda AI altında <strong>Konu Anlatımını Aç</strong> kartını gösterir.
+                    </p>
+                  </div>
+                  <div className="inline-flex bg-slate-900 p-1 rounded-xl border border-slate-700 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => { setVideoMode('upload'); setVideoStatus(''); }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${videoMode === 'upload' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'}`}
+                    >
+                      Dosyadan Yükle (≤100 MB)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setVideoMode('link'); setVideoStatus(''); }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${videoMode === 'link' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'}`}
+                    >
+                      Link Ekle (100 MB Üstü)
+                    </button>
+                  </div>
                 </div>
 
                 <form onSubmit={handleUploadVideoDoc} className="bg-slate-900 p-5 rounded-xl border border-slate-700 space-y-4">
@@ -1773,7 +1880,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                         type="text"
                         value={videoTitle}
                         onChange={(e) => setVideoTitle(e.target.value)}
-                        placeholder="Örn: Sıfatlar Konu Anlatımı"
+                        placeholder="Örn: İsimler Konu Anlatımı"
                         className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
                       />
                     </div>
@@ -1783,24 +1890,67 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                         type="text"
                         value={videoTags}
                         onChange={(e) => setVideoTags(e.target.value)}
-                        placeholder="Örn: sıfat, ismi niteleyen, renk, sayı"
+                        placeholder="Örn: isimler, adlar, özel isim, tür isim"
                         className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
                       />
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-300 mb-1">Video Dosyası (MP4, MOV, WebM)</label>
-                    <input
-                      type="file"
-                      accept="video/*"
-                      onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-300 file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-bold file:bg-amber-500 file:text-slate-950 hover:file:bg-amber-400 cursor-pointer"
-                    />
-                    {videoFile && (
-                      <p className="text-[11px] text-amber-300 mt-1">Seçilen dosya: {videoFile.name} ({(videoFile.size / (1024 * 1024)).toFixed(1)} MB)</p>
-                    )}
-                  </div>
+                  {videoMode === 'upload' ? (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-300 mb-1">Video Dosyası (MP4, MOV, WebM — Cloudinary ücretsiz sınır: 100 MB)</label>
+                      <input
+                        type="file"
+                        accept="video/*"
+                        onChange={(e) => {
+                          const picked = e.target.files?.[0] || null;
+                          setVideoFile(picked);
+                          setVideoProgress(0);
+                          setVideoStatus('');
+                        }}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-300 file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-bold file:bg-amber-500 file:text-slate-950 hover:file:bg-amber-400 cursor-pointer"
+                      />
+                      {videoFile && (
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                          <p className={`text-[11px] font-medium ${videoFile.size > MAX_CLOUDINARY_FREE_VIDEO_BYTES ? 'text-rose-400' : 'text-amber-300'}`}>
+                            Seçilen dosya: {videoFile.name} ({(videoFile.size / (1024 * 1024)).toFixed(1)} MB)
+                            {videoFile.size > MAX_CLOUDINARY_FREE_VIDEO_BYTES && ' — 100 MB sınırını aşıyor!'}
+                          </p>
+                          {videoFile.size > MAX_CLOUDINARY_FREE_VIDEO_BYTES && (
+                            <button
+                              type="button"
+                              onClick={() => { setVideoMode('link'); setVideoStatus(''); }}
+                              className="text-[11px] font-bold text-emerald-400 hover:underline cursor-pointer"
+                            >
+                              Link Ekle sekmesine geç →
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {videoUploading && videoProgress > 0 && (
+                        <div className="mt-2 w-full bg-slate-950 rounded-full h-2 overflow-hidden border border-slate-700">
+                          <div
+                            className="bg-gradient-to-r from-amber-500 to-emerald-400 h-2 transition-all duration-300"
+                            style={{ width: `${videoProgress}%` }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-300 mb-1">Video Bağlantısı (YouTube Liste Dışı / Google Drive / Direkt MP4)</label>
+                      <input
+                        type="url"
+                        value={videoLink}
+                        onChange={(e) => setVideoLink(e.target.value)}
+                        placeholder="https://drive.google.com/file/d/... veya https://youtu.be/..."
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                      />
+                      <p className="text-[11px] text-slate-400 mt-1.5">
+                        İpucu: 100 MB üstü videoları <strong>YouTube (Liste Dışı)</strong> veya <strong>Google Drive</strong>'a (<em>Bağlantıya sahip olan herkes görüntüleyebilir</em>) yükleyip linkini buraya yapıştırabilirsin.
+                      </p>
+                    </div>
+                  )}
 
                   {videoStatus && (
                     <div className={`text-xs p-3 rounded-lg border ${videoStatus.startsWith('✅') ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300' : videoStatus.startsWith('Hata:') ? 'bg-rose-500/10 border-rose-500/40 text-rose-300' : 'bg-amber-500/10 border-amber-500/40 text-amber-300'}`}>
@@ -1811,10 +1961,10 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                   <div className="text-right">
                     <button
                       type="submit"
-                      disabled={videoUploading}
-                      className="bg-gradient-to-r from-amber-500 to-rose-500 hover:brightness-110 disabled:opacity-50 text-white font-bold px-6 py-2.5 rounded-xl text-xs cursor-pointer"
+                      disabled={videoUploading || (videoMode === 'upload' && !!videoFile && videoFile.size > MAX_CLOUDINARY_FREE_VIDEO_BYTES)}
+                      className="bg-gradient-to-r from-amber-500 to-rose-500 hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold px-6 py-2.5 rounded-xl text-xs cursor-pointer"
                     >
-                      {videoUploading ? 'Yükleniyor...' : 'Videoyu Yükle ve Kaydet'}
+                      {videoUploading ? 'Kaydediliyor...' : videoMode === 'link' ? 'Video Linkini Kaydet' : 'Videoyu Yükle ve Kaydet'}
                     </button>
                   </div>
                 </form>
