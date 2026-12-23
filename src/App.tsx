@@ -1,8 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { initializeApp } from "firebase/app";
-import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs, updateDoc, deleteField, query, where } from "firebase/firestore";
-import { teacherSignIn, userSignIn, createLogin, logout } from './auth';
+import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "firebase/firestore";
 import { 
   UserPlus, 
   FileText, 
@@ -124,6 +123,7 @@ interface CalendarEvent {
   recordingTitle?: string;
 }
 
+const TEACHER_PASSWORD = 'Ahmos';
 
 export default function App() {
   // --- STATE ---
@@ -206,53 +206,135 @@ export default function App() {
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
   const [editNotesValue, setEditNotesValue] = useState('');
 
-  const pw = React.useRef<Record<string, string>>({});
-  const withPw = (x: any) => ({ ...x, passwordHash: x.passwordHash ?? pw.current[x.id] ?? '' });
-
+  // --- FIREBASE REALTIME LISTENERS & DUAL SYNC ---
   useEffect(() => {
-    ['students','parents','categories','documents','assignments','exams','events'].forEach(k => localStorage.removeItem('derslink_' + k));
-    if (currentRole === 'guest') { logout(); pw.current = {}; setStudents([]); setParents([]); setDocuments([]); setAssignments([]); setExams([]); setEvents([]); return; }
-    const off: (() => void)[] = [];
-    const fail = (e: unknown) => { console.warn(e); setFirebaseStatus('Yerel Mod / Kurallar Bekleniyor'); };
-    const watch = (ref: any, set: (items: any[]) => void) => off.push(onSnapshot(ref, (snap: any) => {
-      set(snap.docs ? snap.docs.map((d: any) => d.data()) : snap.exists() ? [snap.data()] : []);
-      setFirebaseStatus('Aktif (Canlı)');
-    }, fail));
-    watch(collection(db, 'categories'), i => { if (i.length) setCategories(i.map(c => c.name)); });
-    watch(collection(db, 'documents'), setDocuments);
-    watch(collection(db, 'exams'), setExams);
-    if (currentRole === 'teacher') {
-      off.push(onSnapshot(collection(db, 'secrets'), snap => {
-        snap.forEach(d => { pw.current[d.id] = d.data().password; });
-        setStudents(x => x.map(withPw)); setParents(x => x.map(withPw));
-      }, fail));
-      watch(collection(db, 'students'), i => setStudents(i.map(withPw)));
-      watch(collection(db, 'parents'), i => setParents(i.map(withPw)));
-      watch(collection(db, 'assignments'), setAssignments);
-      watch(collection(db, 'events'), setEvents);
+    // Initial fallback load from LocalStorage to guarantee instant display
+    const savedStudents = localStorage.getItem('derslink_students');
+    const savedParents = localStorage.getItem('derslink_parents');
+    const savedCategories = localStorage.getItem('derslink_categories');
+    const savedDocs = localStorage.getItem('derslink_documents');
+    const savedAssignments = localStorage.getItem('derslink_assignments');
+    const savedExams = localStorage.getItem('derslink_exams');
+    const savedEvents = localStorage.getItem('derslink_events');
+
+    if (savedStudents) setStudents(JSON.parse(savedStudents));
+    if (savedParents) setParents(JSON.parse(savedParents));
+    
+    if (savedCategories) {
+      setCategories(JSON.parse(savedCategories));
     } else {
-      const ids: string[] = currentRole === 'student' ? [currentStudentUser!.id] : currentParentUser!.linkedStudentIds;
-      const found: Record<string, any> = {};
-      ids.forEach(id => watch(doc(db, 'students', id), i => { found[id] = i[0]; setStudents(Object.values(found).filter(Boolean)); }));
-      if (currentRole === 'parent') setParents([currentParentUser!]);
-      const scope = where('studentId', 'in', [...ids.slice(0, 28), '', 'all']);
-      watch(query(collection(db, 'assignments'), scope), setAssignments);
-      watch(query(collection(db, 'events'), scope), setEvents);
+      const initialCats = ['Konu Özetleri', 'Konu Anlatılış Özetleri', 'Konu Anlatılış Videoları', 'Soru Çözüm Analizleri', 'PDF Dökümanlar'];
+      setCategories(initialCats);
+      localStorage.setItem('derslink_categories', JSON.stringify(initialCats));
     }
-    return () => off.forEach(f => f());
-  }, [currentRole]);
+
+    if (savedDocs) setDocuments(JSON.parse(savedDocs));
+    if (savedAssignments) setAssignments(JSON.parse(savedAssignments));
+    if (savedExams) setExams(JSON.parse(savedExams));
+    
+    if (savedEvents) {
+      setEvents(JSON.parse(savedEvents));
+    } else {
+      const initialEvents: CalendarEvent[] = [
+        {
+          id: 'evt-1',
+          title: 'Matematik Fonksiyonlar Canlı Etüt',
+          date: new Date().toISOString().split('T')[0],
+          time: '16:30',
+          description: 'Google Takvim entegrasyonu kapsamında tanımlanmış genel ders.',
+          status: 'Planlandı'
+        }
+      ];
+      setEvents(initialEvents);
+      localStorage.setItem('derslink_events', JSON.stringify(initialEvents));
+    }
+
+    // --- SETUP REALTIME FIREBASE LISTENERS ---
+    let unsubStudents: () => void = () => {};
+    let unsubParents: () => void = () => {};
+    let unsubCategories: () => void = () => {};
+    let unsubDocs: () => void = () => {};
+    let unsubAssignments: () => void = () => {};
+    let unsubExams: () => void = () => {};
+    let unsubEvents: () => void = () => {};
+
+    try {
+      unsubStudents = onSnapshot(collection(db, "students"), (snapshot) => {
+        const items: Student[] = [];
+        snapshot.forEach((docSnap) => items.push(docSnap.data() as Student));
+        setStudents(items);
+        localStorage.setItem('derslink_students', JSON.stringify(items));
+        setFirebaseStatus('Aktif (Canlı)');
+      }, (err) => {
+        console.warn("Firebase okuma kuralları bekleniyor veya internet kısıtlı. Yerel veriler kullanılıyor.", err);
+        setFirebaseStatus('Yerel Mod / Kurallar Bekleniyor');
+      });
+
+      unsubParents = onSnapshot(collection(db, "parents"), (snapshot) => {
+        const items: Parent[] = [];
+        snapshot.forEach((docSnap) => items.push(docSnap.data() as Parent));
+        setParents(items);
+        localStorage.setItem('derslink_parents', JSON.stringify(items));
+      }, () => {});
+
+      unsubCategories = onSnapshot(collection(db, "categories"), (snapshot) => {
+        const items: string[] = [];
+        snapshot.forEach((docSnap) => items.push(docSnap.data().name));
+        if (items.length > 0) {
+          setCategories(items);
+          localStorage.setItem('derslink_categories', JSON.stringify(items));
+        }
+      }, () => {});
+
+      unsubDocs = onSnapshot(collection(db, "documents"), (snapshot) => {
+        const items: DocumentItem[] = [];
+        snapshot.forEach((docSnap) => items.push(docSnap.data() as DocumentItem));
+        setDocuments(items);
+        localStorage.setItem('derslink_documents', JSON.stringify(items));
+      }, () => {});
+
+      unsubAssignments = onSnapshot(collection(db, "assignments"), (snapshot) => {
+        const items: Assignment[] = [];
+        snapshot.forEach((docSnap) => items.push(docSnap.data() as Assignment));
+        setAssignments(items);
+        localStorage.setItem('derslink_assignments', JSON.stringify(items));
+      }, () => {});
+
+      unsubExams = onSnapshot(collection(db, "exams"), (snapshot) => {
+        const items: ExamItem[] = [];
+        snapshot.forEach((docSnap) => items.push(docSnap.data() as ExamItem));
+        setExams(items);
+        localStorage.setItem('derslink_exams', JSON.stringify(items));
+      }, () => {});
+
+      unsubEvents = onSnapshot(collection(db, "events"), (snapshot) => {
+        const items: CalendarEvent[] = [];
+        snapshot.forEach((docSnap) => items.push(docSnap.data() as CalendarEvent));
+        setEvents(items);
+        localStorage.setItem('derslink_events', JSON.stringify(items));
+      }, () => {});
+
+    } catch (err) {
+      console.warn("Firebase entegrasyonu başlatılırken uyarı oluştu, tam yedeklemeli çalışıyor.", err);
+      setFirebaseStatus('Yerel Mod / Kurallar Bekleniyor');
+    }
+
+    return () => {
+      unsubStudents();
+      unsubParents();
+      unsubCategories();
+      unsubDocs();
+      unsubAssignments();
+      unsubExams();
+      unsubEvents();
+    };
+  }, []);
 
   // --- WRITE WRAPPERS TO FIREBASE & LOCAL STORAGE (DUAL RESILIENCE) ---
   const saveDocToFirebase = async (collectionName: string, id: string, dataObj: any) => {
     try {
-      if ((collectionName === 'students' || collectionName === 'parents') && dataObj.passwordHash !== undefined) {
-        const { passwordHash, ...rest } = dataObj;
-        if (passwordHash && !pw.current[id]) await createLogin(collectionName === 'students' ? 'student' : 'parent', id, rest.username, passwordHash);
-        dataObj = rest;
-      }
       await setDoc(doc(db, collectionName, id), dataObj);
     } catch (err) {
-      alert('Kayıt Firebase\'e yazılamadı. Kullanıcı adı daha önce kullanılmış olabilir.');
       console.warn(`Firebase yazma uyarısı (${collectionName}): veritabanı kuralları kilitli olabilir. Yerel senkronizasyon anında gerçekleştirildi.`);
     }
   };
@@ -267,41 +349,16 @@ export default function App() {
 
   // --- ACTIONS ---
 
-  const handleTeacherLogin = async (e: React.FormEvent) => {
+  const handleTeacherLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setTeacherError('');
-    try {
-      await teacherSignIn(teacherPass);
+    if (teacherPass === TEACHER_PASSWORD) {
       setCurrentRole('teacher');
       setTeacherTab('dashboard');
       setTeacherPass('');
-    } catch {
+    } else {
       setTeacherError('Hatalı şifre! Lütfen doğru şifreyi girin.');
     }
-  };
-
-  const createAllLogins = async () => {
-    let ok = 0; const bad: string[] = [];
-    for (const [role, list] of [['student', students], ['parent', parents]] as const) {
-      for (const u of list) {
-        try { await createLogin(role, u.id, u.username, u.passwordHash); ok++; }
-        catch (e) { console.warn(e); bad.push(u.username); }
-      }
-    }
-    for (const d of (await getDocs(collection(db, 'events'))).docs) {
-      if (d.data().studentId === undefined) await updateDoc(d.ref, { studentId: '' });
-    }
-    alert(`${ok} giriş hazır.` + (bad.length ? ' Açılamayan: ' + bad.join(', ') : ''));
-  };
-
-  const removePlainPasswords = async () => {
-    if (!window.confirm('Yeni girişleri denediniz mi?')) return;
-    for (const name of ['students', 'parents']) {
-      for (const d of (await getDocs(collection(db, name))).docs) {
-        if (pw.current[d.id] !== undefined) await updateDoc(d.ref, { passwordHash: deleteField() });
-      }
-    }
-    alert('Şifreler taşındı.');
   };
 
   const handleAddStudent = async (e: React.FormEvent) => {
@@ -328,6 +385,7 @@ export default function App() {
     // Optimistic dual update
     const updated = [...students, newStudent];
     setStudents(updated);
+    localStorage.setItem('derslink_students', JSON.stringify(updated));
     await saveDocToFirebase("students", newStudent.id, newStudent);
 
     setNewStudentName('');
@@ -341,8 +399,7 @@ export default function App() {
     if (window.confirm('Bu öğrenciyi ve kayıtları silmek istediğinize emin misiniz?')) {
       const updated = students.filter(s => s.id !== id);
       setStudents(updated);
-      const login = (await getDocs(query(collection(db, 'secrets'), where('__name__', '==', id)))).docs[0];
-      if (login) { await deleteDocFromFirebase('users', login.data().uid); await deleteDocFromFirebase('secrets', id); }
+      localStorage.setItem('derslink_students', JSON.stringify(updated));
       await deleteDocFromFirebase("students", id);
 
       // Clean assignments
@@ -353,6 +410,7 @@ export default function App() {
       });
       const updatedAssigns = assignments.filter(a => a.studentId !== id);
       setAssignments(updatedAssigns);
+      localStorage.setItem('derslink_assignments', JSON.stringify(updatedAssigns));
 
       // Update linked parents
       parents.forEach(async (p) => {
@@ -366,6 +424,7 @@ export default function App() {
         linkedStudentIds: p.linkedStudentIds.filter(sid => sid !== id)
       }));
       setParents(updatedParents);
+      localStorage.setItem('derslink_parents', JSON.stringify(updatedParents));
     }
   };
 
@@ -377,6 +436,7 @@ export default function App() {
       return s;
     });
     setStudents(updated);
+    localStorage.setItem('derslink_students', JSON.stringify(updated));
     
     const target = updated.find(s => s.id === studentId);
     if (target) {
@@ -409,6 +469,7 @@ export default function App() {
     
     const updatedParents = [...parents, newParent];
     setParents(updatedParents);
+    localStorage.setItem('derslink_parents', JSON.stringify(updatedParents));
     await saveDocToFirebase("parents", newParent.id, newParent);
 
     // Update students
@@ -419,6 +480,7 @@ export default function App() {
       return s;
     });
     setStudents(updatedStudents);
+    localStorage.setItem('derslink_students', JSON.stringify(updatedStudents));
     
     updatedStudents.forEach(async (s) => {
       if (newParentLinkedStudents.includes(s.id)) {
@@ -437,8 +499,7 @@ export default function App() {
     if (window.confirm('Bu veliyi silmek istediğinize emin misiniz?')) {
       const updatedParents = parents.filter(p => p.id !== id);
       setParents(updatedParents);
-      const login = (await getDocs(query(collection(db, 'secrets'), where('__name__', '==', id)))).docs[0];
-      if (login) { await deleteDocFromFirebase('users', login.data().uid); await deleteDocFromFirebase('secrets', id); }
+      localStorage.setItem('derslink_parents', JSON.stringify(updatedParents));
       await deleteDocFromFirebase("parents", id);
 
       const updatedStudents = students.map(s => ({
@@ -446,6 +507,7 @@ export default function App() {
         parentIds: (s.parentIds || []).filter(pid => pid !== id)
       }));
       setStudents(updatedStudents);
+      localStorage.setItem('derslink_students', JSON.stringify(updatedStudents));
       
       updatedStudents.forEach(async (s) => {
         await saveDocToFirebase("students", s.id, s);
@@ -468,6 +530,7 @@ export default function App() {
     }
     const updated = [...categories, newCatName.trim()];
     setCategories(updated);
+    localStorage.setItem('derslink_categories', JSON.stringify(updated));
     await saveDocToFirebase("categories", newCatName.trim(), { name: newCatName.trim() });
     setNewCatName('');
   };
@@ -476,6 +539,7 @@ export default function App() {
     if (window.confirm(`"${cat}" kategorisini silmek istiyor musunuz?`)) {
       const updated = categories.filter(c => c !== cat);
       setCategories(updated);
+      localStorage.setItem('derslink_categories', JSON.stringify(updated));
       await deleteDocFromFirebase("categories", cat);
     }
   };
@@ -512,6 +576,7 @@ export default function App() {
         };
         const updated = [...documents, newDoc];
         setDocuments(updated);
+        localStorage.setItem('derslink_documents', JSON.stringify(updated));
         await saveDocToFirebase("documents", newDoc.id, newDoc);
 
         setDocTitle('');
@@ -542,6 +607,7 @@ export default function App() {
     };
     const updated = [...documents, newDoc];
     setDocuments(updated);
+    localStorage.setItem('derslink_documents', JSON.stringify(updated));
     await saveDocToFirebase("documents", newDoc.id, newDoc);
 
     setDocTitle('');
@@ -556,6 +622,7 @@ export default function App() {
     if (window.confirm('Bu dokümanı silmek istediğinize emin misiniz?')) {
       const updated = documents.filter(d => d.id !== id);
       setDocuments(updated);
+      localStorage.setItem('derslink_documents', JSON.stringify(updated));
       await deleteDocFromFirebase("documents", id);
     }
   };
@@ -576,6 +643,7 @@ export default function App() {
     };
     const updated = [...assignments, newAssign];
     setAssignments(updated);
+    localStorage.setItem('derslink_assignments', JSON.stringify(updated));
     await saveDocToFirebase("assignments", newAssign.id, newAssign);
 
     setAssignTitle('');
@@ -588,6 +656,7 @@ export default function App() {
     if (window.confirm('Bu ödevi kaldırmak istiyor musunuz?')) {
       const updated = assignments.filter(a => a.id !== id);
       setAssignments(updated);
+      localStorage.setItem('derslink_assignments', JSON.stringify(updated));
       await deleteDocFromFirebase("assignments", id);
     }
   };
@@ -608,6 +677,7 @@ export default function App() {
     };
     const updated = [...exams, newExam];
     setExams(updated);
+    localStorage.setItem('derslink_exams', JSON.stringify(updated));
     await saveDocToFirebase("exams", newExam.id, newExam);
 
     setExamTitle('');
@@ -620,6 +690,7 @@ export default function App() {
     if (window.confirm('Bu sınav linkini kaldırmak istiyor musunuz?')) {
       const updated = exams.filter(e => e.id !== id);
       setExams(updated);
+      localStorage.setItem('derslink_exams', JSON.stringify(updated));
       await deleteDocFromFirebase("exams", id);
     }
   };
@@ -641,6 +712,7 @@ export default function App() {
     };
     const updated = [...events, newEvt];
     setEvents(updated);
+    localStorage.setItem('derslink_events', JSON.stringify(updated));
     await saveDocToFirebase("events", newEvt.id, newEvt);
 
     setCalTitle('');
@@ -664,6 +736,7 @@ export default function App() {
       return evt;
     });
     setEvents(updated);
+    localStorage.setItem('derslink_events', JSON.stringify(updated));
     
     const changedEvt = updated.find(e => e.id === id);
     if (changedEvt) {
@@ -676,18 +749,21 @@ export default function App() {
     if (window.confirm('Bu takvim kaydını silmek istiyor musunuz?')) {
       const updated = events.filter(e => e.id !== id);
       setEvents(updated);
+      localStorage.setItem('derslink_events', JSON.stringify(updated));
       await deleteDocFromFirebase("events", id);
     }
   };
 
-  const handleStudentLogin = async (e: React.FormEvent) => {
+  const handleStudentLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
     if (!studentLoginUser || !studentLoginPass) {
       setLoginError('Kullanıcı adı ve şifre girin.');
       return;
     }
-    const found = await userSignIn('student', studentLoginUser, studentLoginPass).catch(() => null);
+    const found = students.find(
+      s => s.username.toLowerCase() === studentLoginUser.toLowerCase() && s.passwordHash === studentLoginPass
+    );
     if (found) {
       setCurrentStudentUser(found);
       setCurrentRole('student');
@@ -697,14 +773,16 @@ export default function App() {
     }
   };
 
-  const handleParentLogin = async (e: React.FormEvent) => {
+  const handleParentLogin = (e: React.FormEvent) => {
     e.preventDefault();
     setParentLoginError('');
     if (!parentLoginUser || !parentLoginPass) {
       setParentLoginError('Kullanıcı adı ve şifre girin.');
       return;
     }
-    const found = await userSignIn('parent', parentLoginUser, parentLoginPass).catch(() => null);
+    const found = parents.find(
+      p => p.username.toLowerCase() === parentLoginUser.toLowerCase() && p.passwordHash === parentLoginPass
+    );
     if (found) {
       setCurrentParentUser(found);
       setCurrentRole('parent');
@@ -762,6 +840,7 @@ const uploadedPhotoUrls = await Promise.all(
       return assign;
     });
     setAssignments(updated);
+    localStorage.setItem('derslink_assignments', JSON.stringify(updated));
     
 const submittedObj = updated.find(a => a.id === submittingAssignmentId);
     if (submittedObj) {
@@ -1122,8 +1201,6 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                   <h3 className="text-xl font-bold text-white flex items-center space-x-2">
                     <UserPlus className="h-5 w-5 text-amber-400" />
                     <span>Öğrenci Kayıt ve Firebase Senkronizasyonu</span>
-                    <button type="button" onClick={createAllLogins} className="text-xs border border-slate-600 rounded px-2 py-1">1) Girişleri oluştur</button>
-                    <button type="button" onClick={removePlainPasswords} className="text-xs border border-slate-600 rounded px-2 py-1">2) Düz şifreleri taşı</button>
                   </h3>
                 </div>
                 <form onSubmit={handleAddStudent} className="p-4 bg-slate-900 rounded-xl border border-slate-700 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
@@ -1564,18 +1641,16 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                           </div>
                           <h4 className="text-sm font-bold text-white">{item.title}</h4>
                           <p className="text-xs text-slate-300 bg-slate-950 p-3 rounded border border-slate-700">{item.studentNotes}</p>
-                          <a href={item.submissionUrl} target="_blank" rel="noreferrer" className="text-emerald-400 hover:underline text-xs flex items-center space-x-1">
-                            {item.submissionFiles?.map((url, index) => (
-  <img
-    key={index}
-    src={url}
-    alt={`Ödev fotoğrafı ${index + 1}`}
-    className="w-full max-w-md rounded-lg border border-slate-700 mt-2"
-  />
-))}
-                            <span>{item.submissionUrl}</span><ExternalLink className="h-3 w-3" />
-                          </a>
-                        </div>
+                      <div className="space-y-2">
+  {item.submissionFiles?.map((url, index) => (
+    <img
+      key={index}
+      src={url}
+      alt={`Ödev fotoğrafı ${index + 1}`}
+      className="w-full max-w-md rounded-lg border border-slate-700"
+    />
+  ))}
+</div>
                       );
                     })}
                   </div>
