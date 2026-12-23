@@ -29,6 +29,7 @@ interface StudentAiProps {
   assignments: StudentAssignment[];
   documents: StudentDoc[];
   onNavigate: (tab: StudentTab) => void;
+  onLogChat?: (userText: string, aiReply: string) => void;
 }
 
 interface Msg {
@@ -38,15 +39,55 @@ interface Msg {
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-// Yalnızca öğrenci açıkça bir şey açmak/gitmek istediğinde imleci hareket ettir
 function wantsNavigation(text: string): boolean {
   const t = text.toLocaleLowerCase('tr-TR');
   const keywords = [
     'aç', 'ac', 'git', 'göster', 'goster', 'nerede', 'bakalım', 'bakalim',
     'ödevim', 'odevim', 'ödevler', 'odevler', 'en yakın', 'en yakin',
-    'doküman', 'dokuman', 'döküman', 'takvim', 'sınavlar', 'sinavlar', 'ana sayfa'
+    'doküman', 'dokuman', 'döküman', 'döküma', 'takvim', 'sınavlar', 'sinavlar', 'ana sayfa'
   ];
   return keywords.some(k => t.includes(k));
+}
+
+// **kalın**, *italik*, madde işaretleri ve ok işaretlerini temiz ve şık şekilde gösterir
+export function renderRichText(text: string): React.ReactNode {
+  const lines = String(text || '').split('\n');
+
+  const formatInline = (line: string, keyPrefix: string) => {
+    const parts = line.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+    return parts.map((part, idx) => {
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        return <strong key={`${keyPrefix}-${idx}`} className="font-bold text-white">{part.slice(2, -2)}</strong>;
+      }
+      if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+        return <em key={`${keyPrefix}-${idx}`} className="italic text-emerald-200">{part.slice(1, -1)}</em>;
+      }
+      return <React.Fragment key={`${keyPrefix}-${idx}`}>{part}</React.Fragment>;
+    });
+  };
+
+  return (
+    <div className="space-y-1">
+      {lines.map((rawLine, i) => {
+        const line = rawLine.trim();
+        if (!line) return <div key={i} className="h-1" />;
+        const bulletMatch = line.match(/^[-*•]\s+(.*)$/);
+        if (bulletMatch) {
+          return (
+            <div key={i} className="flex items-start space-x-1.5 pl-1">
+              <span className="text-emerald-400 font-bold leading-relaxed">•</span>
+              <span className="leading-relaxed">{formatInline(bulletMatch[1], `l${i}`)}</span>
+            </div>
+          );
+        }
+        return (
+          <p key={i} className="leading-relaxed">
+            {formatInline(rawLine, `l${i}`)}
+          </p>
+        );
+      })}
+    </div>
+  );
 }
 
 export const StudentAi: React.FC<StudentAiProps> = ({
@@ -54,6 +95,7 @@ export const StudentAi: React.FC<StudentAiProps> = ({
   assignments,
   documents,
   onNavigate,
+  onLogChat,
 }) => {
   const first = studentName?.split(' ')[0] || 'Merhaba';
   const [open, setOpen] = useState(false);
@@ -62,7 +104,7 @@ export const StudentAi: React.FC<StudentAiProps> = ({
   const [messages, setMessages] = useState<Msg[]>([
     {
       role: 'ai',
-      text: `${first}! "Ödevimi aç" dersen bekleyen en yakın ödevini bulup ilgili dokümanı açabilirim. Takıldığın Türkçe sorularında da ipucu veririm!`,
+      text: `${first}! **Ödevimi aç** dersen bekleyen en yakın ödevini bulup ilgili dokümanı açabilirim. Takıldığın Türkçe konularında da ipucu veririm!`,
     },
   ]);
 
@@ -197,33 +239,34 @@ export const StudentAi: React.FC<StudentAiProps> = ({
       if (!res.ok) {
         const t = text.toLocaleLowerCase('tr-TR');
         const fallbackTab: StudentTab | null =
-          t.includes('doküm') || t.includes('döküm') || t.includes('dokum') || t.includes('doküm') ? 'documents' :
+          t.includes('doküm') || t.includes('döküm') || t.includes('dokum') ? 'documents' :
           t.includes('ödev') || t.includes('odev') ? 'assignments' :
           t.includes('takvim') ? 'calendar' :
           t.includes('sınav') || t.includes('sinav') ? 'exams' :
           t.includes('ana sayfa') || t.includes('anasayfa') ? 'dashboard' : null;
 
         if (fallbackTab && wantsNavigation(text)) {
-          setMessages(prev => [...prev, { role: 'ai', text: 'Şu an biraz yoğunum ama istediğin sekmeyi hemen senin için açıyorum!' }]);
+          const replyText = 'Şu an biraz yoğunum ama istediğin sekmeyi hemen senin için açıyorum!';
+          setMessages(prev => [...prev, { role: 'ai', text: replyText }]);
+          onLogChat?.(text, replyText);
           await runActions([{ type: 'navigate', tab: fallbackTab }]);
         } else {
-          setMessages(prev => [...prev, {
-            role: 'ai',
-            text: 'Bunu şu an geçici yoğunluk nedeniyle yapamıyorum. İstersen birazdan tekrar dene; bu arada sana başka bir Türkçe konusunda yardımcı olabilirim!',
-          }]);
+          const replyText = 'Bunu şu an geçici yoğunluk nedeniyle yapamıyorum. İstersen birazdan tekrar dene; bu arada bana başka bir Türkçe konusu yazabilirsin!';
+          setMessages(prev => [...prev, { role: 'ai', text: replyText }]);
+          onLogChat?.(text, replyText);
         }
       } else {
-        setMessages(prev => [...prev, { role: 'ai', text: data.reply || 'Hazır!' }]);
-        // Öğrenci alakasız bir soru sorduysa imleç kesinlikle oynamasın
+        const replyText = data.reply || 'Hazır!';
+        setMessages(prev => [...prev, { role: 'ai', text: replyText }]);
+        onLogChat?.(text, replyText);
         if (wantsNavigation(text) && Array.isArray(data.actions) && data.actions.length > 0) {
           await runActions(data.actions);
         }
       }
     } catch {
-      setMessages(prev => [...prev, {
-        role: 'ai',
-        text: 'Bunu şu an yapamıyorum, küçük bir bağlantı sorunu oldu. İstersen birazdan tekrar dene; ya da başka bir şey sorabilirsin!',
-      }]);
+      const replyText = 'Bunu şu an yapamıyorum, küçük bir bağlantı sorunu oldu. İstersen birazdan tekrar dene!';
+      setMessages(prev => [...prev, { role: 'ai', text: replyText }]);
+      onLogChat?.(text, replyText);
     } finally {
       setLoading(false);
     }
@@ -284,13 +327,13 @@ export const StudentAi: React.FC<StudentAiProps> = ({
             {messages.map((m, i) => (
               <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 <div
-                  className={`max-w-[85%] px-3 py-2 rounded-xl whitespace-pre-wrap leading-relaxed ${
+                  className={`max-w-[85%] px-3 py-2 rounded-xl ${
                     m.role === 'user'
-                      ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-medium'
+                      ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-medium whitespace-pre-wrap'
                       : 'bg-slate-900 border border-slate-700/70 text-slate-100'
                   }`}
                 >
-                  {m.text}
+                  {m.role === 'ai' ? renderRichText(m.text) : m.text}
                 </div>
               </div>
             ))}
@@ -340,7 +383,7 @@ export const StudentAi: React.FC<StudentAiProps> = ({
               type="text"
               value={input}
               onChange={e => setInput(e.target.value)}
-              placeholder="Örn: Ödevimi aç / Fiilimsiler nedir?"
+              placeholder="Örn: Ödevimi aç / Sıfat nedir?"
               className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
             />
             <button
