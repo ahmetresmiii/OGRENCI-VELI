@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, Send, X, GraduationCap, Loader2, MousePointer2 } from 'lucide-react';
+import { Sparkles, Send, X, GraduationCap, Loader2, MousePointer2, Maximize2, Minimize2 } from 'lucide-react';
 
 type StudentTab = 'dashboard' | 'documents' | 'assignments' | 'exams' | 'calendar';
 
@@ -99,6 +99,7 @@ export const StudentAi: React.FC<StudentAiProps> = ({
 }) => {
   const first = studentName?.split(' ')[0] || 'Merhaba';
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([
@@ -307,7 +308,7 @@ export const StudentAi: React.FC<StudentAiProps> = ({
       )}
 
       {open && (
-        <div className="fixed bottom-5 right-5 z-[9990] w-[340px] max-w-[calc(100vw-24px)] h-[440px] max-h-[calc(100vh-40px)] bg-slate-950/95 border border-emerald-500/40 rounded-2xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-xl">
+        <div className={`fixed bottom-5 right-5 z-[9990] transition-all duration-200 max-w-[calc(100vw-24px)] max-h-[calc(100vh-40px)] bg-slate-950/95 border border-emerald-500/40 rounded-2xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-xl ${expanded ? "w-[720px] h-[82vh]" : "w-[340px] h-[440px]"}`}>
           <div className="p-3 bg-gradient-to-r from-slate-900 to-emerald-950/80 border-b border-slate-700/60 flex items-center justify-between">
             <div className="flex items-center space-x-2">
               <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white shadow">
@@ -318,9 +319,18 @@ export const StudentAi: React.FC<StudentAiProps> = ({
                 <p className="text-[10px] text-emerald-300">Canlı imleç • Ödev & ipucu</p>
               </div>
             </div>
-            <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-white p-1 cursor-pointer">
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center space-x-1">
+              <button
+                onClick={() => setExpanded(prev => !prev)}
+                className="text-slate-400 hover:text-emerald-300 p-1 cursor-pointer"
+                title={expanded ? 'Küçült' : 'Büyüt'}
+              >
+                {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              </button>
+              <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-white p-1 cursor-pointer" title="Kapat">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs">
