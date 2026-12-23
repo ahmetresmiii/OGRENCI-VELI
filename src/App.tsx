@@ -146,7 +146,12 @@ export default function App() {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
 
   // Tab views
-  const [teacherTab, setTeacherTab] = useState<'dashboard' | 'students' | 'parents' | 'documents' | 'assignments' | 'summaries' | 'calendar' | 'aiLogs'>('dashboard');
+  const [teacherTab, setTeacherTab] = useState<'dashboard' | 'students' | 'parents' | 'documents' | 'assignments' | 'summaries' | 'calendar' | 'aiLogs' | 'addFile'>('dashboard');
+  const [videoTitle, setVideoTitle] = useState('');
+  const [videoTags, setVideoTags] = useState('');
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoStatus, setVideoStatus] = useState('');
   const [aiLogs, setAiLogs] = useState<any[]>([]);
   const [aiLogFilter, setAiLogFilter] = useState<string>('all');
   const [studentTab, setStudentTab] = useState<'dashboard' | 'documents' | 'assignments' | 'exams' | 'calendar'>('dashboard');
@@ -741,6 +746,63 @@ const uploadToCloudinary = async (file: File): Promise<string> => {
   const data = await response.json();
   return data.secure_url;
 };
+
+const uploadVideoToCloudinary = async (file: File): Promise<string> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('upload_preset', 'derslik');
+
+  const response = await fetch(
+    'https://api.cloudinary.com/v1_1/vnpkeqxg/auto/upload',
+    {
+      method: 'POST',
+      body: formData
+    }
+  );
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(
+      errorData?.error?.message || `Cloudinary video hata kodu: ${response.status}`
+    );
+  }
+
+  const data = await response.json();
+  return data.secure_url;
+};
+
+const handleUploadVideoDoc = async (e: React.FormEvent) => {
+  e.preventDefault();
+  if (!videoTitle.trim() || !videoFile) {
+    setVideoStatus('Lütfen video başlığı ve bir video dosyası seçin.');
+    return;
+  }
+  setVideoUploading(true);
+  setVideoStatus('Video yükleniyor, lütfen bekleyin...');
+  try {
+    const url = await uploadVideoToCloudinary(videoFile);
+    const id = `doc_${Date.now()}`;
+    await saveDocToFirebase('documents', id, {
+      id,
+      title: videoTitle.trim(),
+      category: 'Konu Anlatım Videosu',
+      type: 'video',
+      url,
+      fileName: videoFile.name,
+      teacherNotes: videoTags.trim() || videoTitle.trim(),
+      createdAt: new Date().toLocaleDateString('tr-TR'),
+      targetStudentIds: [],
+    });
+    setVideoTitle('');
+    setVideoTags('');
+    setVideoFile(null);
+    setVideoStatus('✅ Video başarıyla yüklendi! Öğrenci bu konuyu sorduğunda AI altında "Konu Anlatımını Aç" kartını gösterecek.');
+  } catch (err: any) {
+    setVideoStatus(`Hata: ${err?.message || 'Video yüklenemedi.'}`);
+  } finally {
+    setVideoUploading(false);
+  }
+};
   
   const handleStudentSubmitHomework = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1038,6 +1100,9 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
               </button>
               <button data-ai-tab="aiLogs" onClick={() => setTeacherTab('aiLogs')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'aiLogs' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 <Sparkles className="h-4 w-4" /><span>AI Sohbetler ({aiLogs.length})</span>
+              </button>
+              <button data-ai-tab="addFile" onClick={() => setTeacherTab('addFile')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'addFile' ? 'bg-gradient-to-r from-amber-500 to-rose-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
+                <FileText className="h-4 w-4" /><span>Dosya Ekle</span>
               </button>
             </div>
 
@@ -1684,6 +1749,98 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                       </div>
                     )}
                   </div>
+                </div>
+              </div>
+            )}
+
+            {teacherTab === 'addFile' && (
+              <div className="space-y-6 bg-slate-950/80 p-6 rounded-2xl border border-amber-500/30 backdrop-blur">
+                <div>
+                  <h3 className="text-lg font-bold text-white flex items-center space-x-2">
+                    <FileText className="h-5 w-5 text-amber-400" />
+                    <span>Konu Anlatım Videosu Yükle</span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Yüklediğin MP4 videolar doğrudan Cloudinary'ye kaydedilir. Öğrenci ilgili konuyu Çalışma Arkadaşı'na sorduğunda AI konuyu anlatıp altında <strong>Konu Anlatımını Aç</strong> kartını gösterir.
+                  </p>
+                </div>
+
+                <form onSubmit={handleUploadVideoDoc} className="bg-slate-900 p-5 rounded-xl border border-slate-700 space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-300 mb-1">Video / Konu Adı</label>
+                      <input
+                        type="text"
+                        value={videoTitle}
+                        onChange={(e) => setVideoTitle(e.target.value)}
+                        placeholder="Örn: Sıfatlar Konu Anlatımı"
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-300 mb-1">Anahtar Kelimeler / Not</label>
+                      <input
+                        type="text"
+                        value={videoTags}
+                        onChange={(e) => setVideoTags(e.target.value)}
+                        placeholder="Örn: sıfat, ismi niteleyen, renk, sayı"
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-300 mb-1">Video Dosyası (MP4, MOV, WebM)</label>
+                    <input
+                      type="file"
+                      accept="video/*"
+                      onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-300 file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-bold file:bg-amber-500 file:text-slate-950 hover:file:bg-amber-400 cursor-pointer"
+                    />
+                    {videoFile && (
+                      <p className="text-[11px] text-amber-300 mt-1">Seçilen dosya: {videoFile.name} ({(videoFile.size / (1024 * 1024)).toFixed(1)} MB)</p>
+                    )}
+                  </div>
+
+                  {videoStatus && (
+                    <div className={`text-xs p-3 rounded-lg border ${videoStatus.startsWith('✅') ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300' : videoStatus.startsWith('Hata:') ? 'bg-rose-500/10 border-rose-500/40 text-rose-300' : 'bg-amber-500/10 border-amber-500/40 text-amber-300'}`}>
+                      {videoStatus}
+                    </div>
+                  )}
+
+                  <div className="text-right">
+                    <button
+                      type="submit"
+                      disabled={videoUploading}
+                      className="bg-gradient-to-r from-amber-500 to-rose-500 hover:brightness-110 disabled:opacity-50 text-white font-bold px-6 py-2.5 rounded-xl text-xs cursor-pointer"
+                    >
+                      {videoUploading ? 'Yükleniyor...' : 'Videoyu Yükle ve Kaydet'}
+                    </button>
+                  </div>
+                </form>
+
+                <div className="space-y-3">
+                  <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Yüklü Videolar ({documents.filter(d => d.type === 'video').length})</h4>
+                  {documents.filter(d => d.type === 'video').length === 0 ? (
+                    <div className="p-6 text-center text-slate-500 bg-slate-900/50 rounded-xl border border-dashed border-slate-700 text-xs">
+                      Henüz yüklenmiş konu anlatım videosu yok.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {documents.filter(d => d.type === 'video').map(vid => (
+                        <div key={vid.id} className="bg-slate-900 p-4 rounded-xl border border-slate-700 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-white truncate">{vid.title}</p>
+                            <p className="text-[11px] text-slate-400 truncate">{vid.teacherNotes}</p>
+                          </div>
+                          <div className="flex items-center space-x-2 shrink-0">
+                            <a href={vid.url} target="_blank" rel="noopener noreferrer" className="text-xs bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-1 rounded-lg font-bold hover:bg-amber-500/30">Aç</a>
+                            <button onClick={() => deleteDocFromFirebase('documents', vid.id)} className="text-xs text-rose-400 hover:text-rose-300 px-2 py-1 rounded-lg hover:bg-rose-500/10 cursor-pointer">Sil</button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
