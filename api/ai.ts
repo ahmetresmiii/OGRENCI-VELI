@@ -1,4 +1,4 @@
-// Dosya yolu: GitHub'da ana dizinde "api/ai.ts" olarak oluşturun.
+// Dosya yolu: GitHub'da ana dizinde "api/ai.ts"
 // Vercel -> Settings -> Environment Variables içinde GEMINI_API_KEY tanımlı olmalıdır.
 
 export default async function handler(req: any, res: any) {
@@ -27,22 +27,32 @@ Mevcut öğrenciler (yalnızca ad): ${Array.isArray(students) && students.length
 
 YALNIZCA geçerli bir JSON nesnesi döndür. Şema:
 {
-  "reply": "Öğretmene kısa, net, samimi Türkçe yanıt (soru ürettiysen özeti veya notu buraya yaz)",
+  "reply": "Öğretmene kısa, net, samimi Türkçe yanıt",
   "actions": [
-    // İsteğe bağlı, sırayla çalıştırılacak arayüz komutları:
     // 1) Sekme değiştirme:
     { "type": "navigate", "tab": "dashboard" | "students" | "parents" | "documents" | "assignments" | "summaries" | "calendar" },
-    // 2) Ödev formu doldurma (önce navigate: "assignments" ekle):
-    { "type": "fill_assignment", "studentName": "all veya öğrenci adı", "title": "Ödev başlığı", "dueDate": "YYYY-MM-DD", "description": "Talimatlar veya hazırlanan Türkçe soruları" },
-    // 3) Takvime ders formu doldurma (önce navigate: "calendar" ekle):
-    { "type": "fill_event", "studentName": "all veya öğrenci adı", "title": "Ders adı", "date": "YYYY-MM-DD", "time": "HH:MM", "description": "Kısa detay" }
+
+    // 2) Ödev formu doldurma:
+    { "type": "fill_assignment", "studentName": "all veya öğrenci adı", "title": "Ödev başlığı", "dueDate": "YYYY-MM-DD", "description": "Talimatlar veya Türkçe soruları" },
+
+    // 3) Takvime ders formu doldurma:
+    { "type": "fill_event", "studentName": "all veya öğrenci adı", "title": "Ders adı", "date": "YYYY-MM-DD", "time": "HH:MM", "description": "Kısa detay" },
+
+    // 4) Yeni öğrenci formu doldurma:
+    { "type": "fill_student", "name": "Ad Soyad", "username": "kucukharf_kullaniciadi", "password": "en az 6 karakter sifre" },
+
+    // 5) Yeni veli formu doldurma:
+    { "type": "fill_parent", "name": "Veli Ad Soyad", "username": "kucukharf_veli", "password": "en az 6 karakter sifre", "studentName": "eşleştirilecek öğrenci adı" },
+
+    // 6) Sınav linki formu doldurma:
+    { "type": "fill_exam", "title": "Sınav adı", "category": "Genel Deneme Sınavı", "url": "https://..." }
   ]
 }
 
 Kurallar:
-- Kullanıcı soru/ödev/test isterse Türkçe sorularını kaliteli, öğrencinin sınıf düzeyine uygun ve cevap anahtarını ayrı/net şekilde "description" içine yaz.
-- Formu yalnızca doldur; gönderme işlemini öğretmen onaylayacak. "reply" içinde kontrol edip kaydedebileceğini kısaca belirt.
-- Öğrenci adı net değilse "all" kullanma, "reply" içinde sorabilirsin veya en yakın eşleşeni seç.
+- Kullanıcı soru/ödev isterse Türkçe sorularını kaliteli şekilde "description" içine mutlaka yaz.
+- Yeni öğrenci/veli oluşturulurken kullanıcı adı veya şifre verilmediyse Türkçe karakter içermeyen basit bir kullanıcı adı ve en az 6 karakterli kolay bir şifre öner.
+- Formu yalnızca doldur; gönderme onayını her zaman öğretmen verir. "reply" içinde kontrol edip kaydedebileceğini belirt.
 - Yalnızca sohbet veya Türkçe soru çözümü istendiyse "actions" dizisini boş [] bırak.`;
 
     const geminiRes = await fetch(
