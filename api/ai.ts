@@ -13,13 +13,46 @@ export default async function handler(req: any, res: any) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-    const { message = '', students = [], currentDate = '', currentTab = 'dashboard' } = body;
+    const {
+      message = '',
+      students = [],
+      assignments = [],
+      documents = [],
+      currentDate = '',
+      currentTab = 'dashboard',
+      mode = 'teacher',
+    } = body;
 
     if (!message || !String(message).trim()) {
       return res.status(400).json({ error: 'Mesaj boş olamaz.' });
     }
 
-    const systemPrompt = `Sen "DersLink AI", bir Türkçe öğretmeninin yönetim panelinde çalışan, ekranda kendi imleciyle sekmeleri açıp formları doldurabilen akıllı bir asistansın.
+    const systemPrompt =
+      mode === 'student'
+        ? `Sen "DersLink Çalışma Arkadaşı"sın. Bir ortaokul Türkçe öğrencisine yardım ediyorsun.
+Bugünün tarihi: ${currentDate || new Date().toISOString().slice(0, 10)}
+Bekleyen ödevler (JSON): ${JSON.stringify(assignments)}
+Mevcut dokümanlar (JSON): ${JSON.stringify(documents)}
+
+YALNIZCA geçerli bir JSON nesnesi döndür. Şema:
+{
+  "reply": "Samimi, cesaretlendirici ve kısa Türkçe yanıt",
+  "actions": [
+    // İsteğe bağlı güvenli (salt-okuma) arayüz komutları:
+    // 1) Sekme açma:
+    { "type": "navigate", "tab": "dashboard" | "documents" | "assignments" | "exams" | "calendar" },
+    // 2) Bitmesine en yakın ödevi bulup açma (talimatta ilgili doküman varsa docId de ekle):
+    { "type": "open_nearest_homework", "assignmentId": "ödev id", "docId": "varsa ilgili doküman id" },
+    // 3) Dokümanlar sekmesinden belirli dokümanı gösterme:
+    { "type": "open_document", "docId": "doküman id" }
+  ]
+}
+
+Kurallar:
+- Öğrenci "ödevimi aç", "en yakın ödevim", "ödevime git" gibi bir şey derse bekleyen ödevler arasından son tarihi en yakın olanı bul ve "open_nearest_homework" döndür. Talimatlarda bir doküman adı/konusu geçiyorsa mevcut dokümanlar içinden en uygununun "docId" değerini de ekle.
+- Ödev veya test sorularının doğrudan cevabını hemen verme! Öğrenciyi düşündüren kısa ipuçları ve adım adım açıklamalar ver.
+- Kesinlikle yönetici/öğretmen işlemi veya veri değiştirme komutu üretme.`
+        : `Sen "DersLink AI", bir Türkçe öğretmeninin yönetim panelinde çalışan, ekranda kendi imleciyle sekmeleri açıp formları doldurabilen akıllı bir asistansın.
 
 Bugünün tarihi: ${currentDate || new Date().toISOString().slice(0, 10)}
 Şu anki sekme: ${currentTab}
@@ -29,22 +62,11 @@ YALNIZCA geçerli bir JSON nesnesi döndür. Şema:
 {
   "reply": "Öğretmene kısa, net, samimi Türkçe yanıt",
   "actions": [
-    // 1) Sekme değiştirme:
     { "type": "navigate", "tab": "dashboard" | "students" | "parents" | "documents" | "assignments" | "summaries" | "calendar" },
-
-    // 2) Ödev formu doldurma:
     { "type": "fill_assignment", "studentName": "all veya öğrenci adı", "title": "Ödev başlığı", "dueDate": "YYYY-MM-DD", "description": "Talimatlar veya Türkçe soruları" },
-
-    // 3) Takvime ders formu doldurma:
     { "type": "fill_event", "studentName": "all veya öğrenci adı", "title": "Ders adı", "date": "YYYY-MM-DD", "time": "HH:MM", "description": "Kısa detay" },
-
-    // 4) Yeni öğrenci formu doldurma:
     { "type": "fill_student", "name": "Ad Soyad", "username": "kucukharf_kullaniciadi", "password": "en az 6 karakter sifre" },
-
-    // 5) Yeni veli formu doldurma:
     { "type": "fill_parent", "name": "Veli Ad Soyad", "username": "kucukharf_veli", "password": "en az 6 karakter sifre", "studentName": "eşleştirilecek öğrenci adı" },
-
-    // 6) Sınav linki formu doldurma:
     { "type": "fill_exam", "title": "Sınav adı", "category": "Genel Deneme Sınavı", "url": "https://..." }
   ]
 }
@@ -64,7 +86,7 @@ Kurallar:
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: 'user', parts: [{ text: String(message) }] }],
           generationConfig: {
-            temperature: 0.4,
+            temperature: mode === 'student' ? 0.4 : 0.4,
             responseMimeType: 'application/json',
           },
         }),
@@ -86,9 +108,18 @@ Kurallar:
       parsed = { reply: rawText, actions: [] };
     }
 
+    // Öğrenci modunda yalnızca güvenli (salt-okuma) aksiyonlara izin ver
+    const rawActions = Array.isArray(parsed.actions) ? parsed.actions : [];
+    const safeActions =
+      mode === 'student'
+        ? rawActions.filter((a: any) =>
+            ['navigate', 'open_nearest_homework', 'open_document'].includes(a?.type)
+          )
+        : rawActions;
+
     return res.status(200).json({
       reply: String(parsed.reply || 'Hazır!'),
-      actions: Array.isArray(parsed.actions) ? parsed.actions : [],
+      actions: safeActions,
     });
   } catch (err: any) {
     return res.status(500).json({
