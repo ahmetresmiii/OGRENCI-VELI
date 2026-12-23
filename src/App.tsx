@@ -3,7 +3,7 @@ import { initializeApp } from "firebase/app";
 import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs, updateDoc, deleteField, query, where } from "firebase/firestore";
 import { teacherSignIn, userSignIn, createLogin, logout } from './auth';
 import { AiAssistant } from './AiAssistant';
-import { StudentAi } from './StudentAi';
+import { StudentAi, renderRichText } from './StudentAi';
 import { 
   UserPlus, 
   FileText, 
@@ -12,6 +12,7 @@ import {
   Trash2, 
   ExternalLink, 
   GraduationCap, 
+  Sparkles, 
   Layers, 
   Video, 
   FileCheck, 
@@ -145,7 +146,9 @@ export default function App() {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
 
   // Tab views
-  const [teacherTab, setTeacherTab] = useState<'dashboard' | 'students' | 'parents' | 'documents' | 'assignments' | 'summaries' | 'calendar'>('dashboard');
+  const [teacherTab, setTeacherTab] = useState<'dashboard' | 'students' | 'parents' | 'documents' | 'assignments' | 'summaries' | 'calendar' | 'aiLogs'>('dashboard');
+  const [aiLogs, setAiLogs] = useState<any[]>([]);
+  const [aiLogFilter, setAiLogFilter] = useState<string>('all');
   const [studentTab, setStudentTab] = useState<'dashboard' | 'documents' | 'assignments' | 'exams' | 'calendar'>('dashboard');
   const [parentTab, setParentTab] = useState<'dashboard' | 'student-status' | 'recordings' | 'calendar'>('dashboard');
 
@@ -231,6 +234,7 @@ export default function App() {
       watch(collection(db, 'parents'), i => setParents(i.map(withPw)));
       watch(collection(db, 'assignments'), setAssignments);
       watch(collection(db, 'events'), setEvents);
+      watch(collection(db, 'aiLogs'), (items) => setAiLogs([...items].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))));
     } else {
       const ids: string[] = currentRole === 'student' ? [currentStudentUser!.id] : currentParentUser!.linkedStudentIds;
       const found: Record<string, any> = {};
@@ -1031,6 +1035,9 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
               </button>
               <button data-ai-tab="calendar" onClick={() => setTeacherTab('calendar')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'calendar' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 <CalendarDays className="h-4 w-4" /><span>Takvim</span>
+              </button>
+              <button data-ai-tab="aiLogs" onClick={() => setTeacherTab('aiLogs')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'aiLogs' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
+                <Sparkles className="h-4 w-4" /><span>AI Sohbetler ({aiLogs.length})</span>
               </button>
             </div>
 
@@ -2178,6 +2185,72 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
               </div>
             )}
 
+            {teacherTab === 'aiLogs' && (
+              <div className="space-y-6 bg-slate-950/80 p-6 rounded-2xl border border-emerald-500/30 backdrop-blur">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-bold text-white flex items-center space-x-2">
+                      <Sparkles className="h-5 w-5 text-emerald-400" />
+                      <span>Öğrenci AI Sohbet Geçmişi</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-1">Öğrencilerin Çalışma Arkadaşı ile yaptığı tüm konuşmalar burada gerçek zamanlı görünür.</p>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <select
+                      value={aiLogFilter}
+                      onChange={(e) => setAiLogFilter(e.target.value)}
+                      className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                    >
+                      <option value="all">Tüm Öğrenciler ({aiLogs.length})</option>
+                      {students.map(s => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({aiLogs.filter(l => l.studentId === s.id).length})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {aiLogs.filter(l => aiLogFilter === 'all' || l.studentId === aiLogFilter).length === 0 ? (
+                  <div className="p-8 text-center text-slate-500 bg-slate-900/50 rounded-xl border border-dashed border-slate-700 text-xs">
+                    Henüz kaydedilmiş öğrenci AI sohbeti yok.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {aiLogs
+                      .filter(l => aiLogFilter === 'all' || l.studentId === aiLogFilter)
+                      .map(log => (
+                        <div key={log.id} className="bg-slate-900 p-4 rounded-xl border border-slate-700/80 space-y-2.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
+                              👤 {log.studentName || 'Öğrenci'}
+                            </span>
+                            <div className="flex items-center space-x-2">
+                              <span className="text-slate-400 font-mono">{log.createdAt}</span>
+                              <button
+                                onClick={() => deleteDocFromFirebase('aiLogs', log.id)}
+                                className="text-rose-400 hover:text-rose-300 text-xs cursor-pointer px-1.5 py-0.5 rounded hover:bg-rose-500/10"
+                                title="Sil"
+                              >
+                                Sil
+                              </button>
+                            </div>
+                          </div>
+                          <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 text-xs">
+                            <span className="text-amber-400 font-bold">Öğrenci: </span>
+                            <span className="text-slate-100 whitespace-pre-wrap">{log.userText}</span>
+                          </div>
+                          <div className="bg-emerald-950/30 p-2.5 rounded-lg border border-emerald-500/20 text-xs text-slate-100">
+                            <span className="text-emerald-400 font-bold block mb-1">AI Yanıtı:</span>
+                            {renderRichText(log.aiReply || '')}
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            )}
+
           </div>
         )}
 
@@ -2226,6 +2299,22 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
           assignments={assignments.filter(a => a.studentId === currentStudentUser.id || a.studentId === 'all')}
           documents={documents}
           onNavigate={setStudentTab}
+          onLogChat={async (userText, aiReply) => {
+            try {
+              const id = `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+              await setDoc(doc(db, 'aiLogs', id), {
+                id,
+                studentId: currentStudentUser.id,
+                studentName: currentStudentUser.name,
+                userText,
+                aiReply,
+                createdAt: new Date().toLocaleString('tr-TR'),
+                timestamp: Date.now(),
+              });
+            } catch (e) {
+              console.warn('AI sohbet kaydı yazılamadı:', e);
+            }
+          }}
         />
       )}
 
