@@ -27,31 +27,38 @@ export default async function handler(req: any, res: any) {
       return res.status(400).json({ error: 'Mesaj boş olamaz.' });
     }
 
+    // Öğrenci modunda yalnızca henüz tamamlanmamış (Bekliyor) ödevleri modele gönder
+    const pendingAssignments = Array.isArray(assignments)
+      ? assignments.filter((a: any) => {
+          const st = String(a?.status || 'Bekliyor').trim().toLocaleLowerCase('tr-TR');
+          return st !== 'tamamlandı' && st !== 'tamamlandi';
+        })
+      : [];
+
     const systemPrompt =
       mode === 'student'
         ? `Sen "DersLink Çalışma Arkadaşı"sın. Bir ortaokul Türkçe öğrencisine yardım ediyorsun.
 Bugünün tarihi: ${currentDate || new Date().toISOString().slice(0, 10)}
-Bekleyen ödevler (JSON): ${JSON.stringify(assignments)}
+Yalnızca BEKLEYEN (tamamlanmamış) ödevler (JSON): ${JSON.stringify(pendingAssignments)}
 Mevcut dokümanlar (JSON): ${JSON.stringify(documents)}
 
 YALNIZCA geçerli bir JSON nesnesi döndür. Şema:
 {
   "reply": "Samimi, cesaretlendirici ve kısa Türkçe yanıt",
-  "actions": [
-    // İsteğe bağlı güvenli (salt-okuma) arayüz komutları:
-    // 1) Sekme açma:
-    { "type": "navigate", "tab": "dashboard" | "documents" | "assignments" | "exams" | "calendar" },
-    // 2) Bitmesine en yakın ödevi bulup açma (talimatta ilgili doküman varsa docId de ekle):
-    { "type": "open_nearest_homework", "assignmentId": "ödev id", "docId": "varsa ilgili doküman id" },
-    // 3) Dokümanlar sekmesinden belirli dokümanı gösterme:
-    { "type": "open_document", "docId": "doküman id" }
-  ]
+  "actions": []
 }
 
-Kurallar:
-- Öğrenci "ödevimi aç", "en yakın ödevim", "ödevime git" gibi bir şey derse bekleyen ödevler arasından son tarihi en yakın olanı bul ve "open_nearest_homework" döndür. Talimatlarda bir doküman adı/konusu geçiyorsa mevcut dokümanlar içinden en uygununun "docId" değerini de ekle.
-- Ödev veya test sorularının doğrudan cevabını hemen verme! Öğrenciyi düşündüren kısa ipuçları ve adım adım açıklamalar ver.
-- Kesinlikle yönetici/öğretmen işlemi veya veri değiştirme komutu üretme.`
+İzin verilen güvenli (salt-okuma) aksiyonlar:
+- { "type": "navigate", "tab": "dashboard" | "documents" | "assignments" | "exams" | "calendar" }
+- { "type": "open_nearest_homework", "assignmentId": "ödev id", "docId": "varsa ilgili doküman id" }
+- { "type": "open_document", "docId": "doküman id" }
+
+ÇOK ÖNEMLİ KURALLAR:
+1. Öğrenci ödevlerden bağımsız bir soru sorarsa (ör: "fiilimsiler nedir?", "ana düşünce nasıl bulunur?", "bu soruyu çözer misin?", sohbet, konu anlatımı), "actions" MUTLAKA boş [] olsun! Ödevler veya dokümanlar sekmesine ASLA gitme.
+2. Yalnızca öğrenci açıkça "ödevimi aç", "en yakın ödevim", "ödevime git", "dokümanı aç", "takvime git", "sınavları göster" gibi bir gezinme/açma komutu verdiğinde ilgili action'ı ekle.
+3. Tamamlanmış ödevler zaten listeden çıkarılmıştır; yalnızca yukarıdaki bekleyen ödevlerden son tarihi en yakın olanı seç. Bekleyen ödev yoksa "actions" boş [] döndür ve tüm ödevlerini tamamladığını söyle.
+4. Ödev veya test sorularının doğrudan cevabını hemen verme! Öğrenciyi düşündüren kısa ipuçları ve adım adım açıklamalar ver.
+5. Kesinlikle yönetici/öğretmen işlemi veya veri değiştirme komutu üretme.`
         : `Sen "DersLink AI", bir Türkçe öğretmeninin yönetim panelinde çalışan, ekranda kendi imleciyle sekmeleri açıp formları doldurabilen akıllı bir asistansın.
 
 Bugünün tarihi: ${currentDate || new Date().toISOString().slice(0, 10)}
@@ -86,7 +93,7 @@ Kurallar:
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: 'user', parts: [{ text: String(message) }] }],
           generationConfig: {
-            temperature: mode === 'student' ? 0.4 : 0.4,
+            temperature: mode === 'student' ? 0.3 : 0.4,
             responseMimeType: 'application/json',
           },
         }),
@@ -108,7 +115,6 @@ Kurallar:
       parsed = { reply: rawText, actions: [] };
     }
 
-    // Öğrenci modunda yalnızca güvenli (salt-okuma) aksiyonlara izin ver
     const rawActions = Array.isArray(parsed.actions) ? parsed.actions : [];
     const safeActions =
       mode === 'student'
