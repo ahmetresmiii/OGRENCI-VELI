@@ -4,14 +4,19 @@ import { Sparkles, Send, X, Bot, Loader2, MousePointer2 } from 'lucide-react';
 type TeacherTab = 'dashboard' | 'students' | 'parents' | 'documents' | 'assignments' | 'summaries' | 'calendar';
 
 export interface AiAction {
-  type: 'navigate' | 'fill_assignment' | 'fill_event';
+  type: 'navigate' | 'fill_assignment' | 'fill_event' | 'fill_student' | 'fill_parent' | 'fill_exam';
   tab?: TeacherTab;
   studentName?: string;
+  name?: string;
+  username?: string;
+  password?: string;
   title?: string;
   dueDate?: string;
   date?: string;
   time?: string;
   description?: string;
+  category?: string;
+  url?: string;
 }
 
 interface AiAssistantProps {
@@ -20,6 +25,9 @@ interface AiAssistantProps {
   onNavigate: (tab: TeacherTab) => void;
   onFillAssignment: (data: { studentId: string; title: string; dueDate: string; description: string }) => void;
   onFillEvent: (data: { studentId: string; title: string; date: string; time: string; description: string }) => void;
+  onFillStudent: (data: { name: string; username: string; password: string }) => void;
+  onFillParent: (data: { name: string; username: string; password: string; linkedStudentIds: string[] }) => void;
+  onFillExam: (data: { title: string; category: string; url: string }) => void;
 }
 
 interface Msg {
@@ -44,6 +52,9 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
   onNavigate,
   onFillAssignment,
   onFillEvent,
+  onFillStudent,
+  onFillParent,
+  onFillExam,
 }) => {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
@@ -51,11 +62,10 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
   const [messages, setMessages] = useState<Msg[]>([
     {
       role: 'ai',
-      text: 'Merhaba! Ekranda kendi imlecimle sekmeleri açıp ödev veya ders formlarını sizin yerinize doldurabilirim. Ne hazırlayalım?',
+      text: 'Merhaba! Ekranda kendi imlecimle sekmeleri açıp ödev, ders, öğrenci, veli ve sınav formlarını sizin yerinize doldurabilirim.',
     },
   ]);
 
-  // Canlı AI İmleci durumu
   const [cursorVisible, setCursorVisible] = useState(false);
   const [cursorPos, setCursorPos] = useState({ x: 80, y: 80 });
   const [cursorLabel, setCursorLabel] = useState('DersLink AI');
@@ -70,29 +80,28 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
     const el = document.querySelector(selector) as HTMLElement | null;
     if (!el) return null;
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    await sleep(220);
+    await sleep(200);
     const rect = el.getBoundingClientRect();
     setCursorVisible(true);
     setCursorLabel(label);
     setCursorPos({
-      x: Math.max(16, Math.min(window.innerWidth - 160, rect.left + rect.width / 2)),
+      x: Math.max(16, Math.min(window.innerWidth - 170, rect.left + rect.width / 2)),
       y: Math.max(16, Math.min(window.innerHeight - 40, rect.top + rect.height / 2)),
     });
-    await sleep(650);
+    await sleep(600);
 
-    // Elemanı kısa süre parlat
     const prevShadow = el.style.boxShadow;
     const prevTransition = el.style.transition;
     el.style.transition = 'box-shadow 0.25s ease';
-    el.style.boxShadow = '0 0 0 3px rgba(245, 158, 11, 0.85), 0 0 24px rgba(168, 85, 247, 0.5)';
+    el.style.boxShadow = '0 0 0 3px rgba(245, 158, 11, 0.9), 0 0 24px rgba(168, 85, 247, 0.55)';
 
     if (clickEffect) {
       setClicking(true);
-      await sleep(180);
+      await sleep(170);
       setClicking(false);
     }
 
-    await sleep(250);
+    await sleep(230);
     el.style.boxShadow = prevShadow;
     el.style.transition = prevTransition;
     return el;
@@ -104,7 +113,7 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
       if (act.type === 'navigate' && act.tab) {
         await moveCursorTo(`[data-ai-tab="${act.tab}"]`, 'Sekme açılıyor...', true);
         onNavigate(act.tab);
-        await sleep(350);
+        await sleep(300);
       }
 
       if (act.type === 'fill_assignment') {
@@ -112,38 +121,23 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
         await sleep(250);
         const sid = resolveStudentId(act.studentName, students);
         await moveCursorTo('[data-ai-field="assign-student"]', 'Öğrenci seçiliyor...', true);
-        onFillAssignment({
-          studentId: sid,
-          title: '',
-          dueDate: act.dueDate || '',
-          description: '',
-        });
-        await sleep(200);
+        onFillAssignment({ studentId: sid, title: '', dueDate: act.dueDate || '', description: '' });
+        await sleep(180);
 
         await moveCursorTo('[data-ai-field="assign-title"]', 'Başlık yazılıyor...', true);
-        onFillAssignment({
-          studentId: sid,
-          title: act.title || '',
-          dueDate: act.dueDate || '',
-          description: '',
-        });
-        await sleep(200);
+        onFillAssignment({ studentId: sid, title: act.title || '', dueDate: act.dueDate || '', description: '' });
+        await sleep(180);
 
         if (act.dueDate) {
           await moveCursorTo('[data-ai-field="assign-date"]', 'Tarih giriliyor...', true);
         }
 
         await moveCursorTo('[data-ai-field="assign-desc"]', 'Talimat / sorular yazılıyor...', true);
-        onFillAssignment({
-          studentId: sid,
-          title: act.title || '',
-          dueDate: act.dueDate || '',
-          description: act.description || '',
-        });
+        onFillAssignment({ studentId: sid, title: act.title || '', dueDate: act.dueDate || '', description: act.description || '' });
         await sleep(250);
 
         await moveCursorTo('[data-ai-submit="assign"]', 'Onayınız bekleniyor ✨', false);
-        await sleep(1800);
+        await sleep(1600);
       }
 
       if (act.type === 'fill_event') {
@@ -151,28 +145,72 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
         await sleep(250);
         const sid = resolveStudentId(act.studentName, students);
         await moveCursorTo('[data-ai-field="cal-title"]', 'Ders adı yazılıyor...', true);
-        onFillEvent({
-          studentId: sid,
-          title: act.title || '',
-          date: act.date || '',
-          time: act.time || '19:00',
-          description: '',
-        });
-        await sleep(200);
+        onFillEvent({ studentId: sid, title: act.title || '', date: act.date || '', time: act.time || '19:00', description: '' });
+        await sleep(180);
 
         await moveCursorTo('[data-ai-field="cal-date"]', 'Tarih & saat giriliyor...', true);
         await moveCursorTo('[data-ai-field="cal-desc"]', 'Detay yazılıyor...', true);
-        onFillEvent({
-          studentId: sid,
-          title: act.title || '',
-          date: act.date || '',
-          time: act.time || '19:00',
-          description: act.description || '',
-        });
+        onFillEvent({ studentId: sid, title: act.title || '', date: act.date || '', time: act.time || '19:00', description: act.description || '' });
         await sleep(250);
 
         await moveCursorTo('[data-ai-submit="cal"]', 'Onayınız bekleniyor ✨', false);
-        await sleep(1800);
+        await sleep(1600);
+      }
+
+      if (act.type === 'fill_student') {
+        onNavigate('students');
+        await sleep(250);
+        await moveCursorTo('[data-ai-field="student-name"]', 'Ad soyad yazılıyor...', true);
+        onFillStudent({ name: act.name || '', username: '', password: '' });
+        await sleep(180);
+
+        await moveCursorTo('[data-ai-field="student-user"]', 'Kullanıcı adı yazılıyor...', true);
+        onFillStudent({ name: act.name || '', username: act.username || '', password: '' });
+        await sleep(180);
+
+        await moveCursorTo('[data-ai-field="student-pass"]', 'Şifre yazılıyor...', true);
+        onFillStudent({ name: act.name || '', username: act.username || '', password: act.password || '' });
+        await sleep(250);
+
+        await moveCursorTo('[data-ai-submit="student"]', 'Onayınız bekleniyor ✨', false);
+        await sleep(1600);
+      }
+
+      if (act.type === 'fill_parent') {
+        onNavigate('parents');
+        await sleep(250);
+        const sid = resolveStudentId(act.studentName, students);
+        const linked = sid !== 'all' ? [sid] : [];
+
+        await moveCursorTo('[data-ai-field="parent-name"]', 'Veli adı yazılıyor...', true);
+        onFillParent({ name: act.name || '', username: '', password: '', linkedStudentIds: [] });
+        await sleep(180);
+
+        await moveCursorTo('[data-ai-field="parent-user"]', 'Kullanıcı adı yazılıyor...', true);
+        onFillParent({ name: act.name || '', username: act.username || '', password: '', linkedStudentIds: [] });
+        await sleep(180);
+
+        await moveCursorTo('[data-ai-field="parent-pass"]', 'Şifre yazılıyor...', true);
+        onFillParent({ name: act.name || '', username: act.username || '', password: act.password || '', linkedStudentIds: linked });
+        await sleep(250);
+
+        await moveCursorTo('[data-ai-submit="parent"]', 'Onayınız bekleniyor ✨', false);
+        await sleep(1600);
+      }
+
+      if (act.type === 'fill_exam') {
+        onNavigate('assignments');
+        await sleep(250);
+        await moveCursorTo('[data-ai-field="exam-title"]', 'Sınav adı yazılıyor...', true);
+        onFillExam({ title: act.title || '', category: act.category || 'Genel Deneme Sınavı', url: '' });
+        await sleep(180);
+
+        await moveCursorTo('[data-ai-field="exam-url"]', 'Link ekleniyor...', true);
+        onFillExam({ title: act.title || '', category: act.category || 'Genel Deneme Sınavı', url: act.url || '' });
+        await sleep(250);
+
+        await moveCursorTo('[data-ai-submit="exam"]', 'Onayınız bekleniyor ✨', false);
+        await sleep(1600);
       }
     }
     setCursorVisible(false);
@@ -216,7 +254,6 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
 
   return (
     <>
-      {/* CANLI AI İMLECİ */}
       {cursorVisible && (
         <div
           className="fixed z-[9999] pointer-events-none transition-all duration-500 ease-out"
@@ -239,7 +276,6 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
         </div>
       )}
 
-      {/* SAĞ ALT AÇMA DÜĞMESİ */}
       {!open && (
         <button
           onClick={() => setOpen(true)}
@@ -250,9 +286,8 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
         </button>
       )}
 
-      {/* SOHBET PANELİ */}
       {open && (
-        <div className="fixed bottom-5 right-5 z-[9990] w-[350px] max-w-[calc(100vw-24px)] h-[460px] max-h-[calc(100vh-40px)] bg-slate-950/95 border border-purple-500/40 rounded-2xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-xl">
+        <div className="fixed bottom-5 right-5 z-[9990] w-[350px] max-w-[calc(100vw-24px)] h-[470px] max-h-[calc(100vh-40px)] bg-slate-950/95 border border-purple-500/40 rounded-2xl shadow-2xl flex flex-col overflow-hidden backdrop-blur-xl">
           <div className="p-3 bg-gradient-to-r from-slate-900 to-purple-950/80 border-b border-slate-700/60 flex items-center justify-between">
             <div className="flex items-center space-x-2">
               <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-purple-600 flex items-center justify-center text-white shadow">
@@ -260,7 +295,7 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
               </div>
               <div>
                 <p className="text-xs font-bold text-white leading-tight">DersLink AI</p>
-                <p className="text-[10px] text-amber-300">Canlı imleç • Form yardımcısı</p>
+                <p className="text-[10px] text-amber-300">Canlı imleç • Tüm formlar</p>
               </div>
             </div>
             <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-white p-1 cursor-pointer">
@@ -309,11 +344,11 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
               Yarın 19:00 ders
             </button>
             <button
-              onClick={() => handleSend('Takvim sekmesine git')}
+              onClick={() => handleSend('Yeni öğrenci oluştur adı Doğa')}
               disabled={loading}
-              className="text-[10px] bg-slate-900 hover:bg-slate-800 border border-slate-600 text-slate-300 px-2 py-1 rounded-lg cursor-pointer"
+              className="text-[10px] bg-slate-900 hover:bg-slate-800 border border-emerald-500/30 text-emerald-300 px-2 py-1 rounded-lg cursor-pointer"
             >
-              Takvimi aç
+              Yeni öğrenci
             </button>
           </div>
 
@@ -328,7 +363,7 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
               type="text"
               value={input}
               onChange={e => setInput(e.target.value)}
-              placeholder="Örn: Fiilimsiler 5 soru ödev hazırla..."
+              placeholder="Örn: Yeni öğrenci Doğa / Fiilimsiler ödev..."
               className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
             />
             <button
