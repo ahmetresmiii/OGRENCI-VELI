@@ -195,7 +195,23 @@ export const StudentAi: React.FC<StudentAiProps> = ({
       });
       const data = await res.json();
       if (!res.ok) {
-        setMessages(prev => [...prev, { role: 'ai', text: `Hata: ${data?.error || 'Bağlantı kurulamadı.'}` }]);
+        const t = text.toLocaleLowerCase('tr-TR');
+        const fallbackTab: StudentTab | null =
+          t.includes('doküm') || t.includes('döküm') || t.includes('dokum') || t.includes('doküm') ? 'documents' :
+          t.includes('ödev') || t.includes('odev') ? 'assignments' :
+          t.includes('takvim') ? 'calendar' :
+          t.includes('sınav') || t.includes('sinav') ? 'exams' :
+          t.includes('ana sayfa') || t.includes('anasayfa') ? 'dashboard' : null;
+
+        if (fallbackTab && wantsNavigation(text)) {
+          setMessages(prev => [...prev, { role: 'ai', text: 'Şu an biraz yoğunum ama istediğin sekmeyi hemen senin için açıyorum!' }]);
+          await runActions([{ type: 'navigate', tab: fallbackTab }]);
+        } else {
+          setMessages(prev => [...prev, {
+            role: 'ai',
+            text: 'Bunu şu an geçici yoğunluk nedeniyle yapamıyorum. İstersen birazdan tekrar dene; bu arada sana başka bir Türkçe konusunda yardımcı olabilirim!',
+          }]);
+        }
       } else {
         setMessages(prev => [...prev, { role: 'ai', text: data.reply || 'Hazır!' }]);
         // Öğrenci alakasız bir soru sorduysa imleç kesinlikle oynamasın
@@ -204,7 +220,10 @@ export const StudentAi: React.FC<StudentAiProps> = ({
         }
       }
     } catch {
-      setMessages(prev => [...prev, { role: 'ai', text: 'Bağlantı kurulamadı, biraz sonra tekrar dene.' }]);
+      setMessages(prev => [...prev, {
+        role: 'ai',
+        text: 'Bunu şu an yapamıyorum, küçük bir bağlantı sorunu oldu. İstersen birazdan tekrar dene; ya da başka bir şey sorabilirsin!',
+      }]);
     } finally {
       setLoading(false);
     }
