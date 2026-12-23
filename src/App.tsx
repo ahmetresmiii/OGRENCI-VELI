@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { initializeApp } from "firebase/app";
 import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs, updateDoc, deleteField, query, where } from "firebase/firestore";
@@ -141,13 +142,14 @@ export default function App() {
   const [parents, setParents] = useState<Parent[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
+  const nonVideoDocs = documents.filter(d => d.type !== 'video');
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [exams, setExams] = useState<ExamItem[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
 
   // Tab views
   const [teacherTab, setTeacherTab] = useState<'dashboard' | 'students' | 'parents' | 'documents' | 'assignments' | 'summaries' | 'calendar' | 'aiLogs' | 'addFile'>('dashboard');
-  const [videoMode, setVideoMode] = useState<'upload' | 'link'>('upload');
+  const [videoMode, setVideoMode] = useState<'upload' | 'link' | 'bulkYoutube'>('bulkYoutube');
   const [videoTitle, setVideoTitle] = useState('');
   const [videoTags, setVideoTags] = useState('');
   const [videoFile, setVideoFile] = useState<File | null>(null);
@@ -155,6 +157,19 @@ export default function App() {
   const [videoProgress, setVideoProgress] = useState(0);
   const [videoUploading, setVideoUploading] = useState(false);
   const [videoStatus, setVideoStatus] = useState('');
+  const [bulkYoutubeText, setBulkYoutubeText] = useState('');
+  const [bulkYoutubeItems, setBulkYoutubeItems] = useState<Array<{
+    url: string;
+    videoId: string | null;
+    title: string;
+    keywords: string;
+    error: string | null;
+    selected: boolean;
+    alreadyExists: boolean;
+  }>>([]);
+  const [bulkFetching, setBulkFetching] = useState(false);
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [bulkStatus, setBulkStatus] = useState('');
   const [aiLogs, setAiLogs] = useState<any[]>([]);
   const [aiLogFilter, setAiLogFilter] = useState<string>('all');
   const [studentTab, setStudentTab] = useState<'dashboard' | 'documents' | 'assignments' | 'exams' | 'calendar'>('dashboard');
@@ -893,6 +908,102 @@ const handleUploadVideoDoc = async (e: React.FormEvent) => {
   }
 };
   
+  const handleFetchBulkYoutube = async () => {
+    const matches = bulkYoutubeText.match(/https?:\/\/[^\s,;]+/gi) || [];
+    const uniqueUrls = Array.from(new Set(matches.map(u => u.trim())));
+    if (uniqueUrls.length === 0) {
+      setBulkStatus('Hata: Lütfen kutuya en az bir YouTube bağlantısı yapıştırın.');
+      return;
+    }
+
+    setBulkFetching(true);
+    setBulkStatus(`${uniqueUrls.length} linkin başlıkları ve anahtar kelimeleri çekiliyor...`);
+    setBulkYoutubeItems([]);
+
+    try {
+      const res = await fetch('/api/youtube-meta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ urls: uniqueUrls })
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.error || `Sunucu hatası: ${res.status} (api/youtube-meta.ts dosyasını GitHub'a yüklediğinden emin ol)`);
+      }
+
+      const data = await res.json();
+      const existingUrls = new Set(
+        documents
+          .filter(d => d.type === 'video' && d.url)
+          .map(d => String(d.url).trim().toLowerCase())
+      );
+
+      const rows = (Array.isArray(data?.items) ? data.items : []).map((it: any) => {
+        const normUrl = String(it.url || '').trim().toLowerCase();
+        const exists = existingUrls.has(normUrl);
+        return {
+          url: String(it.url || ''),
+          videoId: it.videoId || null,
+          title: String(it.title || ''),
+          keywords: String(it.keywords || ''),
+          error: it.error || null,
+          selected: !it.error && !exists,
+          alreadyExists: exists
+        };
+      });
+
+      setBulkYoutubeItems(rows);
+      const okCount = rows.filter((r: any) => !r.error).length;
+      const newCount = rows.filter((r: any) => r.selected).length;
+      setBulkStatus(`✅ ${rows.length} linkten ${okCount} tanesinin başlığı çekildi (${newCount} yeni video kayda hazır). İstersen başlık/anahtar kelimeleri düzenleyip kaydedebilirsin.`);
+    } catch (err: any) {
+      setBulkStatus(`Hata: ${err?.message || 'Başlıklar çekilemedi.'}`);
+    } finally {
+      setBulkFetching(false);
+    }
+  };
+
+  const handleSaveBulkYoutube = async () => {
+    const toSave = bulkYoutubeItems.filter(it => it.selected && it.title.trim() && it.url.trim());
+    if (toSave.length === 0) {
+      setBulkStatus('Hata: Kaydedilecek seçili video yok.');
+      return;
+    }
+
+    setBulkSaving(true);
+    let savedCount = 0;
+    const today = new Date().toLocaleDateString('tr-TR');
+
+    try {
+      for (let i = 0; i < toSave.length; i++) {
+        const item = toSave[i];
+        setBulkStatus(`Sisteme kaydediliyor: ${i + 1}/${toSave.length} — ${item.title}`);
+        const id = `doc_${Date.now()}_${i}`;
+        await saveDocToFirebase('documents', id, {
+          id,
+          title: item.title.trim(),
+          category: 'Konu Anlatım Videosu',
+          type: 'video',
+          url: item.url.trim(),
+          fileName: `${item.title.trim()} (YouTube)`,
+          teacherNotes: item.keywords.trim() || item.title.trim(),
+          createdAt: today,
+          targetStudentIds: [],
+        });
+        savedCount++;
+      }
+
+      setBulkStatus(`✅ ${savedCount} konu anlatım videosu tek seferde sisteme eklendi! Öğrenci bu konuları sorduğunda AI doğrudan ilgili videoyu önerecek.`);
+      setBulkYoutubeText('');
+      setBulkYoutubeItems([]);
+    } catch (err: any) {
+      setBulkStatus(`Hata: ${savedCount}/${toSave.length} video kaydedildi, sonra hata oluştu: ${err?.message || 'Bilinmeyen hata'}`);
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
   const handleStudentSubmitHomework = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!submittingAssignmentId) return;
@@ -1176,7 +1287,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                 <Users className="h-4 w-4" /><span>Veliler ({parents.length})</span>
               </button>
               <button data-ai-tab="documents" onClick={() => setTeacherTab('documents')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'documents' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
-                <FileText className="h-4 w-4" /><span>Dokümanlar ({documents.length})</span>
+                <FileText className="h-4 w-4" /><span>Dokümanlar ({nonVideoDocs.length})</span>
               </button>
               <button data-ai-tab="assignments" onClick={() => setTeacherTab('assignments')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'assignments' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 <ClipboardList className="h-4 w-4" /><span>Ödev & Sınav</span>
@@ -1208,7 +1319,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                   </div>
                   <div className="bg-gradient-to-br from-blue-500/10 to-cyan-500/10 p-5 rounded-2xl border border-blue-500/30 space-y-1">
                     <span className="text-slate-400 text-xs font-medium">Doküman</span>
-                    <p className="text-3xl font-black text-blue-400">{documents.length}</p>
+                    <p className="text-3xl font-black text-blue-400">{nonVideoDocs.length}</p>
                   </div>
                   <div className="bg-gradient-to-br from-emerald-500/10 to-teal-500/10 p-5 rounded-2xl border border-emerald-500/30 space-y-1">
                     <span className="text-slate-400 text-xs font-medium">Teslim Edilen</span>
@@ -1548,11 +1659,11 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
 
                 <div className="space-y-4">
                   <h4 className="text-sm font-bold text-slate-300">Yüklenen Dokümanlar</h4>
-                  {documents.length === 0 ? (
+                  {nonVideoDocs.length === 0 ? (
                     <div className="p-8 text-center text-slate-500 bg-slate-900/40 rounded-xl border border-dashed border-slate-700 text-xs">Henüz doküman yok.</div>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {documents.map(doc => (
+                      {nonVideoDocs.map(doc => (
                         <div key={doc.id} className="bg-slate-900 p-4 rounded-xl border border-slate-700 space-y-3 flex flex-col justify-between">
                           <div className="space-y-1">
                             <div className="flex items-center justify-between">
@@ -1854,7 +1965,21 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                       100 MB altındaki videoları doğrudan yükleyebilir, 100 MB üstü büyük videoları YouTube (Liste Dışı) veya Google Drive bağlantısı olarak ekleyebilirsin. Öğrenci ilgili konuyu sorduğunda AI altında <strong>Konu Anlatımını Aç</strong> kartını gösterir.
                     </p>
                   </div>
-                  <div className="inline-flex bg-slate-900 p-1 rounded-xl border border-slate-700 shrink-0">
+                  <div className="inline-flex flex-wrap bg-slate-900 p-1 rounded-xl border border-slate-700 shrink-0 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => { setVideoMode('bulkYoutube'); setVideoStatus(''); }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${videoMode === 'bulkYoutube' ? 'bg-rose-500 text-white' : 'text-slate-400 hover:text-white'}`}
+                    >
+                      Toplu YouTube Ekle
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setVideoMode('link'); setVideoStatus(''); }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${videoMode === 'link' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'}`}
+                    >
+                      Tekli Link Ekle
+                    </button>
                     <button
                       type="button"
                       onClick={() => { setVideoMode('upload'); setVideoStatus(''); }}
@@ -1862,16 +1987,126 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                     >
                       Dosyadan Yükle (≤100 MB)
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => { setVideoMode('link'); setVideoStatus(''); }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${videoMode === 'link' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'}`}
-                    >
-                      Link Ekle (100 MB Üstü)
-                    </button>
                   </div>
                 </div>
 
+                {videoMode === 'bulkYoutube' ? (
+                  <div className="bg-slate-900 p-5 rounded-xl border border-rose-500/30 space-y-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-200 mb-1">
+                        YouTube Linklerini Toplu Yapıştır (her satıra bir link — tek seferde en fazla 60 video)
+                      </label>
+                      <textarea
+                        rows={6}
+                        value={bulkYoutubeText}
+                        onChange={(e) => setBulkYoutubeText(e.target.value)}
+                        placeholder={"https://youtu.be/...
+https://www.youtube.com/watch?v=...
+https://youtu.be/..."}
+                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-xs text-white focus:outline-none focus:border-rose-500 font-mono"
+                      />
+                      <p className="text-[11px] text-slate-400 mt-1.5">
+                        Videoların <strong>Liste Dışı</strong> veya <strong>Herkese Açık</strong> olmalı. Sistem her videonun YouTube başlığını otomatik çekip Türkçe anahtar kelimelerini üretir.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={bulkFetching || bulkSaving}
+                        onClick={handleFetchBulkYoutube}
+                        className="bg-gradient-to-r from-rose-500 to-amber-500 hover:brightness-110 disabled:opacity-50 text-white font-bold px-5 py-2.5 rounded-xl text-xs cursor-pointer"
+                      >
+                        {bulkFetching ? 'Başlıklar Çekiliyor...' : 'Başlıkları ve Anahtar Kelimeleri Çek'}
+                      </button>
+                    </div>
+
+                    {bulkStatus && (
+                      <div className={`text-xs p-3 rounded-lg border ${bulkStatus.startsWith('✅') ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300' : bulkStatus.startsWith('Hata:') ? 'bg-rose-500/10 border-rose-500/40 text-rose-300' : 'bg-amber-500/10 border-amber-500/40 text-amber-300'}`}>
+                        {bulkStatus}
+                      </div>
+                    )}
+
+                    {bulkYoutubeItems.length > 0 && (
+                      <div className="space-y-3 pt-2 border-t border-slate-800">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-300">
+                            Önizleme ({bulkYoutubeItems.filter(x => x.selected).length}/{bulkYoutubeItems.length} seçili)
+                          </span>
+                          <button
+                            type="button"
+                            disabled={bulkSaving || bulkYoutubeItems.filter(x => x.selected).length === 0}
+                            onClick={handleSaveBulkYoutube}
+                            className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black px-5 py-2 rounded-xl text-xs cursor-pointer"
+                          >
+                            {bulkSaving ? 'Kaydediliyor...' : `Seçilenleri Sisteme Kaydet (${bulkYoutubeItems.filter(x => x.selected).length})`}
+                          </button>
+                        </div>
+
+                        <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+                          {bulkYoutubeItems.map((item, idx) => (
+                            <div
+                              key={`${item.url}-${idx}`}
+                              className={`p-3 rounded-xl border ${item.error ? 'bg-rose-950/30 border-rose-500/30' : item.alreadyExists ? 'bg-slate-950/60 border-slate-700/60 opacity-75' : 'bg-slate-950 border-slate-700'} space-y-2`}
+                            >
+                              <div className="flex items-start gap-2.5">
+                                <input
+                                  type="checkbox"
+                                  checked={item.selected}
+                                  disabled={!!item.error || bulkSaving}
+                                  onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setBulkYoutubeItems(prev => prev.map((r, i) => i === idx ? { ...r, selected: checked } : r));
+                                  }}
+                                  className="mt-1 accent-emerald-500 cursor-pointer"
+                                />
+                                <div className="flex-1 min-w-0 space-y-2">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <a href={item.url} target="_blank" rel="noreferrer" className="text-[11px] text-sky-400 hover:underline truncate max-w-[320px]">
+                                      {item.url}
+                                    </a>
+                                    {item.alreadyExists && (
+                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">Zaten yüklü</span>
+                                    )}
+                                    {item.error && (
+                                      <span className="text-[10px] font-bold text-rose-400">{item.error}</span>
+                                    )}
+                                  </div>
+                                  {!item.error && (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                      <input
+                                        type="text"
+                                        value={item.title}
+                                        disabled={bulkSaving}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setBulkYoutubeItems(prev => prev.map((r, i) => i === idx ? { ...r, title: val } : r));
+                                        }}
+                                        placeholder="Video başlığı"
+                                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={item.keywords}
+                                        disabled={bulkSaving}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setBulkYoutubeItems(prev => prev.map((r, i) => i === idx ? { ...r, keywords: val } : r));
+                                        }}
+                                        placeholder="Anahtar kelimeler"
+                                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
                 <form onSubmit={handleUploadVideoDoc} className="bg-slate-900 p-5 rounded-xl border border-slate-700 space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
@@ -1968,6 +2203,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                     </button>
                   </div>
                 </form>
+                )}
 
                 <div className="space-y-3">
                   <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Yüklü Videolar ({documents.filter(d => d.type === 'video').length})</h4>
@@ -2078,7 +2314,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
 
             <div className="bg-slate-950/80 p-1.5 rounded-xl border border-slate-700/50 flex flex-wrap gap-1 backdrop-blur">
               <button data-ai-stab="dashboard" onClick={() => setStudentTab('dashboard')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'dashboard' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>🏠 Ana Sayfa</button>
-              <button data-ai-stab="documents" onClick={() => setStudentTab('documents')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'documents' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📚 Dokümanlar ({documents.length})</button>
+              <button data-ai-stab="documents" onClick={() => setStudentTab('documents')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'documents' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📚 Dokümanlar ({nonVideoDocs.length})</button>
               <button data-ai-stab="assignments" onClick={() => setStudentTab('assignments')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'assignments' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📝 Ödevlerim ({assignments.filter(a => (a.studentId === currentStudentUser.id || a.studentId === 'all') && a.status === 'Bekliyor').length})</button>
               <button data-ai-stab="exams" onClick={() => setStudentTab('exams')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'exams' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>🎯 Sınavlar ({exams.length})</button>
               <button data-ai-stab="calendar" onClick={() => setStudentTab('calendar')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'calendar' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📅 Takvim</button>
@@ -2132,11 +2368,11 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                   </div>
                   <div className="bg-gradient-to-br from-blue-500/10 to-cyan-500/10 p-4 rounded-xl border border-blue-500/30 space-y-3 backdrop-blur">
                     <h4 className="text-xs font-bold text-blue-300 uppercase flex items-center space-x-2"><BookOpen className="h-4 w-4" /><span>Son Dokümanlar</span></h4>
-                    {documents.length === 0 ? (
+                    {nonVideoDocs.length === 0 ? (
                       <p className="text-xs text-slate-500 py-4 text-center">Doküman yok.</p>
                     ) : (
                       <div className="space-y-2">
-                        {documents.slice(-3).map(doc => (
+                        {nonVideoDocs.slice(-3).map(doc => (
                           <div key={doc.id} className="p-2 bg-slate-900 rounded border border-slate-700 text-xs flex items-center justify-between">
                             <p className="font-bold text-slate-200 truncate max-w-[120px]">{doc.title}</p>
                             <a href={doc.url} target={doc.type !== 'pdf' ? '_blank' : undefined} download={doc.type === 'pdf' ? doc.fileName || 'dokuman.pdf' : undefined} rel="noreferrer" className="text-xs text-blue-400 hover:underline">Aç ↗</a>
@@ -2170,12 +2406,12 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                   <BookOpen className="h-5 w-5 text-amber-400" />
                   <span>📚 Ders Kitaplığı</span>
                 </h3>
-                {documents.length === 0 ? (
+                {nonVideoDocs.length === 0 ? (
                   <p className="text-xs text-slate-500 py-8 text-center">Doküman yok.</p>
                 ) : (
                   <div className="space-y-8">
                     {categories.map(cat => {
-                      const catDocs = documents.filter(
+                      const catDocs = nonVideoDocs.filter(
   d =>
     d.category === cat &&
     (!d.targetStudentIds?.length ||
@@ -2376,7 +2612,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                             <p className="text-[10px] text-slate-400">Ödev</p>
                           </div>
                           <div className="bg-slate-900 p-3 rounded-xl border border-slate-700 text-center">
-                            <p className="text-2xl font-black text-blue-400">{documents.length}</p>
+                            <p className="text-2xl font-black text-blue-400">{nonVideoDocs.length}</p>
                             <p className="text-[10px] text-slate-400">Doküman</p>
                           </div>
                           <div className="bg-slate-900 p-3 rounded-xl border border-slate-700 text-center">
@@ -2440,7 +2676,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                             <p className="text-slate-400">Bekliyor</p>
                           </div>
                           <div className="bg-slate-950 p-2 rounded border border-slate-700">
-                            <p className="text-blue-400 font-bold">{documents.length}</p>
+                            <p className="text-blue-400 font-bold">{nonVideoDocs.length}</p>
                             <p className="text-slate-400">Doküman</p>
                           </div>
                         </div>
