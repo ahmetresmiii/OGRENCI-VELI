@@ -3,6 +3,7 @@ import { initializeApp } from "firebase/app";
 import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs, updateDoc, deleteField, query, where } from "firebase/firestore";
 import { teacherSignIn, userSignIn, createLogin, logout } from './auth';
 import { AiAssistant } from './AiAssistant';
+import { StudentAi } from './StudentAi';
 import { 
   UserPlus, 
   FileText, 
@@ -1696,11 +1697,11 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
             </div>
 
             <div className="bg-slate-950/80 p-1.5 rounded-xl border border-slate-700/50 flex flex-wrap gap-1 backdrop-blur">
-              <button onClick={() => setStudentTab('dashboard')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'dashboard' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>🏠 Ana Sayfa</button>
-              <button onClick={() => setStudentTab('documents')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'documents' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📚 Dokümanlar ({documents.length})</button>
-              <button onClick={() => setStudentTab('assignments')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'assignments' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📝 Ödevlerim ({assignments.filter(a => (a.studentId === currentStudentUser.id || a.studentId === 'all') && a.status === 'Bekliyor').length})</button>
-              <button onClick={() => setStudentTab('exams')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'exams' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>🎯 Sınavlar ({exams.length})</button>
-              <button onClick={() => setStudentTab('calendar')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'calendar' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📅 Takvim</button>
+              <button data-ai-stab="dashboard" onClick={() => setStudentTab('dashboard')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'dashboard' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>🏠 Ana Sayfa</button>
+              <button data-ai-stab="documents" onClick={() => setStudentTab('documents')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'documents' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📚 Dokümanlar ({documents.length})</button>
+              <button data-ai-stab="assignments" onClick={() => setStudentTab('assignments')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'assignments' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📝 Ödevlerim ({assignments.filter(a => (a.studentId === currentStudentUser.id || a.studentId === 'all') && a.status === 'Bekliyor').length})</button>
+              <button data-ai-stab="exams" onClick={() => setStudentTab('exams')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'exams' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>🎯 Sınavlar ({exams.length})</button>
+              <button data-ai-stab="calendar" onClick={() => setStudentTab('calendar')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'calendar' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📅 Takvim</button>
             </div>
 
             {studentTab === 'dashboard' && (
@@ -1806,7 +1807,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                           <h4 className="text-xs font-bold text-amber-400 bg-slate-900 px-3 py-1 rounded-md inline-block border border-amber-500/30">📁 {cat} ({catDocs.length})</h4>
                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                             {catDocs.map(doc => (
-                              <div key={doc.id} className="bg-gradient-to-br from-slate-900 to-slate-800 p-4 rounded-xl border border-slate-700 flex flex-col justify-between space-y-3">
+                              <div key={doc.id} data-ai-doc={doc.id} className="bg-gradient-to-br from-slate-900 to-slate-800 p-4 rounded-xl border border-slate-700 flex flex-col justify-between space-y-3">
                                 <div>
                                   <span className="text-[9px] font-bold text-slate-400 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-700">{doc.type === 'pdf' ? '📄 PDF' : doc.type === 'google-doc' ? '📝 Google Doc' : doc.type === 'video' ? '🎥 Video' : '📚 Not'}</span>
                                   <h5 className="text-sm font-bold text-white mt-1.5">{doc.title}</h5>
@@ -1871,7 +1872,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                     <p className="text-xs text-slate-500 py-6 text-center">Ödev yok.</p>
                   ) : (
                     assignments.filter(a => a.studentId === currentStudentUser.id || a.studentId === 'all').map(assign => (
-                      <div key={assign.id} className="p-4 bg-slate-900 rounded-xl border border-slate-700 space-y-2">
+                      <div key={assign.id} data-ai-homework={assign.id} className="p-4 bg-slate-900 rounded-xl border border-slate-700 space-y-2">
                         <div className="flex justify-between items-center text-xs">
                           <span className={`px-2 py-0.5 rounded font-bold ${assign.status === 'Tamamlandı' ? 'bg-gradient-to-r from-emerald-500/20 to-teal-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-400 border border-amber-500/30'}`}>{assign.status}</span>
                           <span className="text-slate-400 font-mono">Son: {assign.dueDate}</span>
@@ -2216,6 +2217,15 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
             if (d.category) setExamCat(d.category);
             setExamUrl(d.url);
           }}
+        />
+      )}
+
+      {currentRole === 'student' && currentStudentUser && (
+        <StudentAi
+          studentName={currentStudentUser.name}
+          assignments={assignments.filter(a => a.studentId === currentStudentUser.id || a.studentId === 'all')}
+          documents={documents}
+          onNavigate={setStudentTab}
         />
       )}
 
