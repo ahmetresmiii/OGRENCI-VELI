@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { initializeApp } from "firebase/app";
 import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs, updateDoc, deleteField, query, where } from "firebase/firestore";
 import { teacherSignIn, userSignIn, createLogin, logout } from './auth';
+import { AiAssistant } from './AiAssistant';
 import { 
   UserPlus, 
   FileText, 
@@ -998,7 +999,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
             <div className="bg-slate-950/40 border border-slate-700/50 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
               <div className="flex items-center space-x-3 text-slate-400">
                 <FileSpreadsheet className="h-5 w-5 text-amber-400 flex-shrink-0" />
-                <span><strong>Öğretmen Bağlısınız:</strong>   Ahmet ŞAHİN (<code className="bg-slate-900 px-1.5 py-0.5 rounded text-amber-200">veliogrenci-cce71</code>) YENİ GÜNCELLEME YAKINDA ...ÖĞRETMENİM İYİ Kİ VAR..</span>
+                <span><strong>Öğretmen Bağlısınız:</strong>   Ahmet ŞAHİN (<code className="bg-slate-900 px-1.5 py-0.5 rounded text-amber-200">veliogrenci-cce71</code>) ÖĞRETMENİM İYİ Kİ VAR..</span>
               </div>
               <div className="text-slate-500 font-mono text-[10px] whitespace-nowrap bg-slate-900 px-2 py-1 rounded">ÖZEL DERS</div>
             </div>
@@ -1009,25 +1010,25 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
         {currentRole === 'teacher' && (
           <div className="space-y-8">
             <div className="bg-slate-950/80 p-2 rounded-xl border border-slate-700/50 flex flex-wrap gap-1 backdrop-blur">
-              <button onClick={() => setTeacherTab('dashboard')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'dashboard' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
+              <button data-ai-tab="dashboard" onClick={() => setTeacherTab('dashboard')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'dashboard' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 <TrendingUp className="h-4 w-4" /><span>Genel Analiz</span>
               </button>
-              <button onClick={() => setTeacherTab('students')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'students' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
+              <button data-ai-tab="students" onClick={() => setTeacherTab('students')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'students' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 <UserPlus className="h-4 w-4" /><span>Öğrenciler ({students.length})</span>
               </button>
-              <button onClick={() => setTeacherTab('parents')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'parents' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
+              <button data-ai-tab="parents" onClick={() => setTeacherTab('parents')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'parents' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 <Users className="h-4 w-4" /><span>Veliler ({parents.length})</span>
               </button>
-              <button onClick={() => setTeacherTab('documents')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'documents' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
+              <button data-ai-tab="documents" onClick={() => setTeacherTab('documents')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'documents' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 <FileText className="h-4 w-4" /><span>Dokümanlar ({documents.length})</span>
               </button>
-              <button onClick={() => setTeacherTab('assignments')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'assignments' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
+              <button data-ai-tab="assignments" onClick={() => setTeacherTab('assignments')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'assignments' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 <ClipboardList className="h-4 w-4" /><span>Ödev & Sınav</span>
               </button>
-              <button onClick={() => setTeacherTab('summaries')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'summaries' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
+              <button data-ai-tab="summaries" onClick={() => setTeacherTab('summaries')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'summaries' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 <FileCheck className="h-4 w-4" /><span>Özetler</span>
               </button>
-              <button onClick={() => setTeacherTab('calendar')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'calendar' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
+              <button data-ai-tab="calendar" onClick={() => setTeacherTab('calendar')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'calendar' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 <CalendarDays className="h-4 w-4" /><span>Takvim</span>
               </button>
             </div>
@@ -1432,26 +1433,26 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div>
                         <label className="block text-xs font-bold text-slate-300 mb-1">Öğrenci</label>
-                        <select value={assignStudentId} onChange={(e) => setAssignStudentId(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
+                        <select data-ai-field="assign-student" value={assignStudentId} onChange={(e) => setAssignStudentId(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
                           <option value="all">📢 TÜM ÖĞRENCİLER</option>
                           {students.map(s => (<option key={s.id} value={s.id}>👤 {s.name}</option>))}
                         </select>
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-slate-300 mb-1">Başlık</label>
-                        <input type="text" value={assignTitle} onChange={(e) => setAssignTitle(e.target.value)} placeholder="Ödev başlığı" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+                        <input data-ai-field="assign-title" type="text" value={assignTitle} onChange={(e) => setAssignTitle(e.target.value)} placeholder="Ödev başlığı" className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
                       </div>
                       <div>
                         <label className="block text-xs font-bold text-slate-300 mb-1">Son Tarih</label>
-                        <input type="date" value={assignDueDate} onChange={(e) => setAssignDueDate(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500 text-amber-400" />
+                        <input data-ai-field="assign-date" type="date" value={assignDueDate} onChange={(e) => setAssignDueDate(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500 text-amber-400" />
                       </div>
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-slate-300 mb-1">Talimatlar</label>
-                      <textarea value={assignDesc} onChange={(e) => setAssignDesc(e.target.value)} placeholder="Detaylar..." rows={2} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+                      <textarea data-ai-field="assign-desc" value={assignDesc} onChange={(e) => setAssignDesc(e.target.value)} placeholder="Detaylar..." rows={2} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
                     </div>
                     <div className="text-right">
-                      <button type="submit" className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-bold px-5 py-2 rounded-lg text-xs cursor-pointer">Firebase'e Dağıt</button>
+                      <button data-ai-submit="assign" type="submit" className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-bold px-5 py-2 rounded-lg text-xs cursor-pointer">Firebase'e Dağıt</button>
                     </div>
                   </form>
                 </div>
@@ -1590,12 +1591,12 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                     <form onSubmit={handleCreateCalendarEvent} className="space-y-3">
                       <div>
                         <label className="block text-[11px] text-slate-400 mb-1">Başlık</label>
-                        <input type="text" value={calTitle} onChange={(e) => setCalTitle(e.target.value)} placeholder="Ders adı" className="w-full bg-slate-950 text-xs text-white p-2 rounded border border-slate-700 focus:border-purple-500 focus:outline-none" />
+                        <input data-ai-field="cal-title" type="text" value={calTitle} onChange={(e) => setCalTitle(e.target.value)} placeholder="Ders adı" className="w-full bg-slate-950 text-xs text-white p-2 rounded border border-slate-700 focus:border-purple-500 focus:outline-none" />
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
                           <label className="block text-[11px] text-slate-400 mb-1">Tarih</label>
-                          <input type="date" value={calDate} onChange={(e) => setCalDate(e.target.value)} className="w-full bg-slate-950 text-xs text-amber-400 p-2 rounded border border-slate-700 focus:border-purple-500 focus:outline-none" />
+                          <input data-ai-field="cal-date" type="date" value={calDate} onChange={(e) => setCalDate(e.target.value)} className="w-full bg-slate-950 text-xs text-amber-400 p-2 rounded border border-slate-700 focus:border-purple-500 focus:outline-none" />
                         </div>
                         <div>
                           <label className="block text-[11px] text-slate-400 mb-1">Saat</label>
@@ -1623,9 +1624,9 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
   </select>
 </div>
                         <label className="block text-[11px] text-slate-400 mb-1">Detay</label>
-                        <textarea value={calDesc} onChange={(e) => setCalDesc(e.target.value)} placeholder="Detaylar..." rows={2} className="w-full bg-slate-950 text-xs text-white p-2 rounded border border-slate-700 focus:border-purple-500 focus:outline-none" />
+                        <textarea data-ai-field="cal-desc" value={calDesc} onChange={(e) => setCalDesc(e.target.value)} placeholder="Detaylar..." rows={2} className="w-full bg-slate-950 text-xs text-white p-2 rounded border border-slate-700 focus:border-purple-500 focus:outline-none" />
                       </div>
-                      <button type="submit" className="w-full bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-700 hover:to-violet-700 text-white text-xs font-bold py-2 rounded-lg cursor-pointer">Firebase Takvime Ekle</button>
+                      <button data-ai-submit="cal" type="submit" className="w-full bg-gradient-to-r from-purple-600 to-violet-600 hover:from-purple-700 hover:to-violet-700 text-white text-xs font-bold py-2 rounded-lg cursor-pointer">Firebase Takvime Ekle</button>
                     </form>
                   </div>
                   <div className="lg:col-span-2 space-y-3">
@@ -2180,6 +2181,27 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
         )}
 
       </main>
+
+      {currentRole === 'teacher' && (
+        <AiAssistant
+          students={students}
+          currentTab={teacherTab}
+          onNavigate={setTeacherTab}
+          onFillAssignment={(d) => {
+            setAssignStudentId(d.studentId);
+            setAssignTitle(d.title);
+            if (d.dueDate) setAssignDueDate(d.dueDate);
+            setAssignDesc(d.description);
+          }}
+          onFillEvent={(d) => {
+            setCalStudentId(d.studentId);
+            setCalTitle(d.title);
+            if (d.date) setCalDate(d.date);
+            if (d.time) setCalTime(d.time);
+            setCalDesc(d.description);
+          }}
+        />
+      )}
 
       {/* FOOTER */}
       <footer className="mt-16 border-t border-slate-700/50 bg-slate-950/80 py-8 text-xs text-slate-500 text-center backdrop-blur">
