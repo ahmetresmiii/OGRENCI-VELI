@@ -211,6 +211,65 @@ function resolveStudentId(name: string | undefined, students: { id: string; name
   return partial ? partial.id : 'all';
 }
 
+function parseBulkDocumentsPrompt(
+  text: string,
+  existingCategories: string[]
+): { items: DocCreateItem[]; newCategories: string[] } | null {
+  if (!/DOSYANIN\s+[İI]ÇER[İI]Ğ[İI]\s+BAŞLIK\s*:/i.test(text)) return null;
+
+  const parts = text.split(/DOSYANIN\s+[İI]ÇER[İI]Ğ[İI]\s+BAŞLIK\s*:/i).slice(1);
+  const items: DocCreateItem[] = [];
+  const catSet = new Set<string>();
+  const existingSet = new Set(existingCategories.map(c => c.trim()));
+
+  for (const raw of parts) {
+    const segs = raw.split(/\s*:?----+\s*/);
+    const title = (segs[0] || '').trim().replace(/:+$/, '').trim();
+    let category = '';
+    let url = '';
+    let teacherNotes = '';
+
+    for (const seg of segs.slice(1)) {
+      const s = seg.trim();
+      if (/^KATEGOR[İI]\s*:/i.test(s)) {
+        category = s.replace(/^KATEGOR[İI]\s*:\s*/i, '').trim();
+      } else if (/^URL(\s+L[İI]NK)?\s*:/i.test(s)) {
+        url = s.replace(/^URL(\s+L[İI]NK)?\s*:\s*/i, '').trim();
+      } else if (/^(ÇÖZECEK\s+ÖĞRENC[İI]YE\s+)?TAL[İI]MAT\s*:/i.test(s)) {
+        let note = s.replace(/^(ÇÖZECEK\s+ÖĞRENC[İI]YE\s+)?TAL[İI]MAT\s*:\s*/i, '').trim();
+        note = note.replace(/[\s.]*Bu\s+d[oö]k[uü]manlar[ıi]n.*$/i, '').trim();
+        teacherNotes = note;
+      }
+    }
+
+    if (title && url) {
+      const lowUrl = url.toLowerCase();
+      const docType: 'pdf' | 'google-doc' | 'note' = lowUrl.includes('.pdf')
+        ? 'pdf'
+        : lowUrl.includes('docs.google.com')
+        ? 'google-doc'
+        : 'note';
+
+      const finalCat = category || existingCategories[0] || 'Genel';
+      if (category && !existingSet.has(finalCat)) {
+        catSet.add(finalCat);
+      }
+
+      items.push({
+        title,
+        category: finalCat,
+        docType,
+        url,
+        teacherNotes,
+        studentNames: ['all'],
+      });
+    }
+  }
+
+  if (items.length === 0) return null;
+  return { items, newCategories: Array.from(catSet) };
+}
+
 function getTabForAction(act: AiAction): { tab: TeacherTab; subTab?: 'chats' | 'videos' } | null {
   switch (act.type) {
     case 'create_documents':
@@ -733,6 +792,32 @@ export const AiAssistant: React.FC<AiAssistantProps> = ({
     if (!text || loading) return;
     if (!customText) setInput('');
     setMessages(prev => [...prev, { role: 'user', text }]);
+
+    // Yapılandırılmış toplu doküman şablonunu sunucuya göndermeden anında (0 ms) ayrıştır
+    const bulkParsed = parseBulkDocumentsPrompt(text, categories);
+    if (bulkParsed) {
+      const bulkActions: AiAction[] = [];
+      if (bulkParsed.newCategories.length > 0) {
+        bulkActions.push({ type: 'create_categories', categories: bulkParsed.newCategories });
+      }
+      bulkActions.push({ type: 'create_documents', items: bulkParsed.items });
+
+      setMessages(prev => [
+        ...prev,
+        {
+          role: 'ai',
+          text:
+            `⚡ Toplu şablon anında algılandı! Zaman aşımı olmadan ${bulkParsed.items.length} doküman` +
+            (bulkParsed.newCategories.length > 0
+              ? ` ve ${bulkParsed.newCategories.length} yeni kategori`
+              : '') +
+            ` onayınız için hazırlandı. Aşağıdaki onay kartından tek tıkla ekleyebilirsiniz.`,
+        },
+      ]);
+      await runActions(bulkActions);
+      return;
+    }
+
     setLoading(true);
 
     try {
