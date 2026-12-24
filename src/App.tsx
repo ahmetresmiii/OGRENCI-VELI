@@ -173,6 +173,8 @@ export default function App() {
   const [bulkStatus, setBulkStatus] = useState('');
   const [aiLogs, setAiLogs] = useState<any[]>([]);
   const [aiLogFilter, setAiLogFilter] = useState<string>('all');
+  const [aiMgmtTab, setAiMgmtTab] = useState<'chats' | 'videos'>('chats');
+  const [aiLogSearch, setAiLogSearch] = useState<string>('');
   const [studentTab, setStudentTab] = useState<'dashboard' | 'documents' | 'assignments' | 'exams' | 'calendar'>('dashboard');
   const [parentTab, setParentTab] = useState<'dashboard' | 'student-status' | 'recordings' | 'calendar'>('dashboard');
 
@@ -1341,11 +1343,12 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
               <button data-ai-tab="calendar" onClick={() => setTeacherTab('calendar')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'calendar' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 <CalendarDays className="h-4 w-4" /><span>Takvim</span>
               </button>
-              <button data-ai-tab="aiLogs" onClick={() => setTeacherTab('aiLogs')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'aiLogs' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
-                <Sparkles className="h-4 w-4" /><span>AI Sohbetler ({aiLogs.length})</span>
-              </button>
-              <button data-ai-tab="addFile" onClick={() => setTeacherTab('addFile')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'addFile' ? 'bg-gradient-to-r from-amber-500 to-rose-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
-                <FileText className="h-4 w-4" /><span>Dosya Ekle</span>
+              <button data-ai-tab="aiLogs" onClick={() => setTeacherTab('aiLogs')} className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'aiLogs' ? 'bg-gradient-to-r from-emerald-500 via-teal-500 to-amber-500 text-slate-950 shadow-lg' : 'text-slate-300 hover:text-white hover:bg-slate-800'}`}>
+                <Sparkles className="h-4 w-4" />
+                <span>Çalışma Arkadaşı Yönetim</span>
+                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${teacherTab === 'aiLogs' ? 'bg-slate-950/25 text-slate-950' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                  {aiLogs.length}
+                </span>
               </button>
             </div>
 
@@ -2019,8 +2022,170 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
               </div>
             )}
 
-            {teacherTab === 'addFile' && (
-              <div className="space-y-6 bg-slate-950/80 p-6 rounded-2xl border border-amber-500/30 backdrop-blur">
+            {teacherTab === 'aiLogs' && (() => {
+              const videoDocsList = documents.filter(d => d.type === 'video');
+              const activeChatStudents = new Set(aiLogs.map(l => l.studentId || l.studentName)).size;
+              const q = aiLogSearch.trim().toLocaleLowerCase('tr-TR');
+              const filteredChats = aiLogs.filter(log => {
+                const matchStudent = aiLogFilter === 'all' || log.studentId === aiLogFilter;
+                if (!matchStudent) return false;
+                if (!q) return true;
+                return (
+                  String(log.studentName || '').toLocaleLowerCase('tr-TR').includes(q) ||
+                  String(log.userText || '').toLocaleLowerCase('tr-TR').includes(q) ||
+                  String(log.aiReply || '').toLocaleLowerCase('tr-TR').includes(q)
+                );
+              });
+
+              return (
+                <div className="space-y-6 bg-slate-950/85 p-5 sm:p-6 rounded-3xl border border-emerald-500/30 backdrop-blur shadow-2xl">
+                  {/* Üst Başlık & KPI Kartları */}
+                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-5 border-b border-slate-800">
+                    <div className="space-y-1">
+                      <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
+                        <Sparkles className="h-3 w-3" />
+                        AI Yönetim Merkezi
+                      </div>
+                      <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                        Çalışma Arkadaşı Yönetim
+                      </h3>
+                      <p className="text-xs text-slate-400">
+                        Öğrenci sohbetlerini canlı takip et, konu anlatım videolarını tek merkezden yönet.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2.5 sm:gap-3 shrink-0">
+                      <div className="bg-slate-900/90 border border-emerald-500/30 rounded-2xl px-4 py-3 text-center min-w-[96px]">
+                        <p className="text-xl font-black text-emerald-400">{aiLogs.length}</p>
+                        <p className="text-[10px] font-bold text-slate-400 mt-0.5">Toplam Sohbet</p>
+                      </div>
+                      <div className="bg-slate-900/90 border border-amber-500/30 rounded-2xl px-4 py-3 text-center min-w-[96px]">
+                        <p className="text-xl font-black text-amber-400">{videoDocsList.length}</p>
+                        <p className="text-[10px] font-bold text-slate-400 mt-0.5">Yüklü Video</p>
+                      </div>
+                      <div className="bg-slate-900/90 border border-sky-500/30 rounded-2xl px-4 py-3 text-center min-w-[96px]">
+                        <p className="text-xl font-black text-sky-400">{activeChatStudents}</p>
+                        <p className="text-[10px] font-bold text-slate-400 mt-0.5">Aktif Öğrenci</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Alt Sekme Geçişi */}
+                  <div className="inline-flex flex-wrap gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setAiMgmtTab('chats')}
+                      className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
+                        aiMgmtTab === 'chats'
+                          ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 shadow-lg'
+                          : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                      }`}
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      <span>Sohbet Geçmişi</span>
+                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${aiMgmtTab === 'chats' ? 'bg-slate-950/20 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>
+                        {aiLogs.length}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAiMgmtTab('videos')}
+                      className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
+                        aiMgmtTab === 'videos'
+                          ? 'bg-gradient-to-r from-amber-500 to-rose-500 text-white shadow-lg'
+                          : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                      }`}
+                    >
+                      <FileText className="h-4 w-4" />
+                      <span>Dosya Ekle & Videolar</span>
+                      <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${aiMgmtTab === 'videos' ? 'bg-white/20 text-white' : 'bg-slate-800 text-slate-300'}`}>
+                        {videoDocsList.length}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* ALT SEKME 1: SOHBET GEÇMİŞİ */}
+                  {aiMgmtTab === 'chats' && (
+                    <div className="space-y-4">
+                      {/* Filtre ve Arama Çubuğu */}
+                      <div className="flex flex-col sm:flex-row gap-2.5 bg-slate-900/70 p-3 rounded-2xl border border-slate-800">
+                        <input
+                          type="text"
+                          value={aiLogSearch}
+                          onChange={(e) => setAiLogSearch(e.target.value)}
+                          placeholder="Soru, cevap veya öğrenci adında ara..."
+                          className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+                        />
+                        <select
+                          value={aiLogFilter}
+                          onChange={(e) => setAiLogFilter(e.target.value)}
+                          className="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white font-semibold focus:outline-none focus:border-emerald-500 min-w-[200px]"
+                        >
+                          <option value="all">Tüm Öğrenciler ({aiLogs.length})</option>
+                          {students.map(s => (
+                            <option key={s.id} value={s.id}>
+                              {s.name} ({aiLogs.filter(l => l.studentId === s.id).length})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {filteredChats.length === 0 ? (
+                        <div className="p-12 text-center bg-slate-900/50 rounded-2xl border border-dashed border-slate-700 space-y-2">
+                          <Sparkles className="h-8 w-8 text-slate-600 mx-auto" />
+                          <p className="text-sm font-bold text-slate-300">Sohbet kaydı bulunamadı</p>
+                          <p className="text-xs text-slate-500">Arama veya öğrenci filtresini değiştirip tekrar deneyebilirsin.</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {filteredChats.map(log => (
+                            <div
+                              key={log.id}
+                              className="bg-gradient-to-br from-slate-900 to-slate-900/70 border border-slate-700/80 hover:border-emerald-500/40 transition-all rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-lg"
+                            >
+                              {/* Kart Üst Bar */}
+                              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800">
+                                <div className="flex items-center gap-2.5">
+                                  <div className="w-8 h-8 rounded-full bg-gradient-to-br from-amber-500 to-orange-500 text-slate-950 font-black text-xs flex items-center justify-center shrink-0">
+                                    {String(log.studentName || 'Ö').charAt(0).toUpperCase()}
+                                  </div>
+                                  <div>
+                                    <p className="text-xs font-black text-white">{log.studentName || 'Öğrenci'}</p>
+                                    <p className="text-[10px] text-slate-400 font-mono">{log.createdAt || ''}</p>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteDocFromFirebase('aiLogs', log.id)}
+                                  className="text-[11px] font-bold text-rose-400 hover:text-rose-200 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 px-2.5 py-1 rounded-lg transition-all cursor-pointer"
+                                >
+                                  Sil
+                                </button>
+                              </div>
+
+                              {/* Konuşma Balonları */}
+                              <div className="space-y-2.5">
+                                <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl rounded-tl-sm px-4 py-3 space-y-1">
+                                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">Öğrenci Sordu</span>
+                                  <p className="text-xs sm:text-sm text-white leading-relaxed">{log.userText}</p>
+                                </div>
+                                <div className="bg-emerald-500/10 border border-emerald-500/25 rounded-2xl rounded-tr-sm px-4 py-3 space-y-1">
+                                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300">Çalışma Arkadaşı Cevabı</span>
+                                  <div className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                                    {renderRichText(log.aiReply || '')}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* ALT SEKME 2: DOSYA EKLE & VİDEOLAR (TÜM VİDEOLAR KORUNDU) */}
+                  {aiMgmtTab === 'videos' && (
+                    <div className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div>
                     <h3 className="text-lg font-bold text-white flex items-center space-x-2">
@@ -2292,75 +2457,11 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                     </div>
                   )}
                 </div>
-              </div>
-            )}
-
-            {teacherTab === 'aiLogs' && (
-              <div className="space-y-6 bg-slate-950/80 p-6 rounded-2xl border border-emerald-500/30 backdrop-blur">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-lg font-bold text-white flex items-center space-x-2">
-                      <Sparkles className="h-5 w-5 text-emerald-400" />
-                      <span>Öğrenci AI Sohbet Geçmişi</span>
-                    </h3>
-                    <p className="text-xs text-slate-400 mt-1">Öğrencilerin Çalışma Arkadaşı ile yaptığı tüm konuşmalar burada gerçek zamanlı görünür.</p>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <select
-                      value={aiLogFilter}
-                      onChange={(e) => setAiLogFilter(e.target.value)}
-                      className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
-                    >
-                      <option value="all">Tüm Öğrenciler ({aiLogs.length})</option>
-                      {students.map(s => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} ({aiLogs.filter(l => l.studentId === s.id).length})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                    </div>
+                  )}
                 </div>
-
-                {aiLogs.filter(l => aiLogFilter === 'all' || l.studentId === aiLogFilter).length === 0 ? (
-                  <div className="p-8 text-center text-slate-500 bg-slate-900/50 rounded-xl border border-dashed border-slate-700 text-xs">
-                    Henüz kaydedilmiş öğrenci AI sohbeti yok.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {aiLogs
-                      .filter(l => aiLogFilter === 'all' || l.studentId === aiLogFilter)
-                      .map(log => (
-                        <div key={log.id} className="bg-slate-900 p-4 rounded-xl border border-slate-700/80 space-y-2.5">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
-                              👤 {log.studentName || 'Öğrenci'}
-                            </span>
-                            <div className="flex items-center space-x-2">
-                              <span className="text-slate-400 font-mono">{log.createdAt}</span>
-                              <button
-                                onClick={() => deleteDocFromFirebase('aiLogs', log.id)}
-                                className="text-rose-400 hover:text-rose-300 text-xs cursor-pointer px-1.5 py-0.5 rounded hover:bg-rose-500/10"
-                                title="Sil"
-                              >
-                                Sil
-                              </button>
-                            </div>
-                          </div>
-                          <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800 text-xs">
-                            <span className="text-amber-400 font-bold">Öğrenci: </span>
-                            <span className="text-slate-100 whitespace-pre-wrap">{log.userText}</span>
-                          </div>
-                          <div className="bg-emerald-950/30 p-2.5 rounded-lg border border-emerald-500/20 text-xs text-slate-100">
-                            <span className="text-emerald-400 font-bold block mb-1">AI Yanıtı:</span>
-                            {renderRichText(log.aiReply || '')}
-                          </div>
-                        </div>
-                      ))}
-                  </div>
-                )}
-              </div>
-            )}
-
+              );
+            })()}
           </div>
         )}
 
