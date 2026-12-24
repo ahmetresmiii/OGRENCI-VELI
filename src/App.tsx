@@ -4,6 +4,8 @@ import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, getDocs, 
 import { teacherSignIn, userSignIn, createLogin, logout } from './auth';
 import { AiAssistant } from './AiAssistant';
 import { StudentAi, renderRichText } from './StudentAi';
+import { HomeworkSubmission } from './HomeworkSubmission';
+import { MobileUploadPage } from './MobileUploadPage';
 import { 
   UserPlus, 
   FileText, 
@@ -1109,6 +1111,13 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
     return { done, pending, total, percentage };
   };
 
+  const mobileUploadId = typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('mobileUpload')
+    : null;
+  if (mobileUploadId) {
+    return <MobileUploadPage sessionId={mobileUploadId} />;
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 text-slate-100 font-sans selection:bg-amber-500 selection:text-slate-950">
       
@@ -1865,17 +1874,40 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                           </div>
                           <h4 className="text-sm font-bold text-white">{item.title}</h4>
                           <p className="text-xs text-slate-300 bg-slate-950 p-3 rounded border border-slate-700">{item.studentNotes}</p>
-                          <a href={item.submissionUrl} target="_blank" rel="noreferrer" className="text-emerald-400 hover:underline text-xs flex items-center space-x-1">
-                            {item.submissionFiles?.map((url, index) => (
-  <img
-    key={index}
-    src={url}
-    alt={`Ödev fotoğrafı ${index + 1}`}
-    className="w-full max-w-md rounded-lg border border-slate-700 mt-2"
-  />
-))}
-                            <span>{item.submissionUrl}</span><ExternalLink className="h-3 w-3" />
-                          </a>
+                          {item.submissionFiles && item.submissionFiles.length > 0 && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
+                              {item.submissionFiles.map((url, index) =>
+                                /\.pdf(\?|$)/i.test(url) || url.includes('/raw/upload/') ? (
+                                  <a
+                                    key={index}
+                                    href={url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex items-center justify-between gap-2 bg-rose-500/15 text-rose-200 border border-rose-500/40 px-4 py-3 rounded-xl text-xs font-bold hover:bg-rose-500/25"
+                                  >
+                                    <span className="inline-flex items-center gap-2">
+                                      <FileText className="h-4 w-4 text-rose-400" />
+                                      Ödev PDF Dosyası {index + 1}
+                                    </span>
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                  </a>
+                                ) : (
+                                  <a key={index} href={url} target="_blank" rel="noopener noreferrer">
+                                    <img
+                                      src={url}
+                                      alt={`Ödev fotoğrafı ${index + 1}`}
+                                      className="w-full max-w-md rounded-lg border border-slate-700 hover:border-emerald-400 transition-colors"
+                                    />
+                                  </a>
+                                )
+                              )}
+                            </div>
+                          )}
+                          {item.submissionUrl && (!item.submissionFiles || item.submissionFiles.length === 0) && (
+                            <a href={item.submissionUrl} target="_blank" rel="noreferrer" className="text-emerald-400 hover:underline text-xs inline-flex items-center space-x-1">
+                              <span>{item.submissionUrl}</span><ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
                         </div>
                       );
                     })}
@@ -2477,69 +2509,47 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
             )}
 
             {studentTab === 'assignments' && (
-              <div className="space-y-6 bg-slate-950/80 p-6 rounded-2xl border border-slate-700/50 backdrop-blur">
-                <h3 className="text-lg font-bold text-white flex items-center space-x-2">
-                  <ClipboardList className="h-5 w-5 text-amber-400" />
-                  <span>📝 Ödevlerim</span>
-                </h3>
-                {submittingAssignmentId && (
-                  <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/10 p-4 rounded-xl border-2 border-amber-500/40 space-y-3">
-                    <div className="flex justify-between items-center">
-                      <h4 className="text-xs font-bold text-amber-400">✍️ Ödev Teslim</h4>
-                      <button onClick={() => setSubmittingAssignmentId(null)} className="text-slate-400 hover:text-white text-xs bg-slate-950 px-2 py-0.5 rounded">Vazgeç</button>
-                    </div>
-                    <form onSubmit={handleStudentSubmitHomework} className="space-y-3">
-                      <div>
-  <label className="block text-[11px] text-slate-400 mb-1">
-    Ödev Fotoğrafları
-  </label>
-
-  <input
-    type="file"
-    accept="image/*"
-    multiple
-    capture="environment"
-    onChange={(e) => setStudentSubmissionFiles(Array.from(e.target.files || []))}
-    className="w-full bg-slate-950 text-xs text-white p-2 rounded border border-slate-700"
-  />
-
-  <p className="text-[10px] text-slate-500 mt-1">
-    İstediğin kadar fotoğraf seçebilirsin. 📸
-  </p>
-</div>
-                      <div>
-                        <label className="block text-[11px] text-slate-400 mb-1">Notunuz</label>
-                        <textarea value={studentSubmissionNotes} onChange={(e) => setStudentSubmissionNotes(e.target.value)} placeholder="Notlar..." rows={2} className="w-full bg-slate-950 text-xs text-white p-2 rounded border border-slate-700 focus:border-emerald-400 focus:outline-none" />
-                      </div>
-                      <button type="submit" className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-slate-950 font-bold px-4 py-2 rounded text-xs cursor-pointer">Firebase'e Gönder</button>
-                    </form>
-                  </div>
-                )}
-                <div className="space-y-3">
-                  {assignments.filter(a => a.studentId === currentStudentUser.id || a.studentId === 'all').length === 0 ? (
-                    <p className="text-xs text-slate-500 py-6 text-center">Ödev yok.</p>
-                  ) : (
-                    assignments.filter(a => a.studentId === currentStudentUser.id || a.studentId === 'all').map(assign => (
-                      <div key={assign.id} data-ai-homework={assign.id} className="p-4 bg-slate-900 rounded-xl border border-slate-700 space-y-2">
-                        <div className="flex justify-between items-center text-xs">
-                          <span className={`px-2 py-0.5 rounded font-bold ${assign.status === 'Tamamlandı' ? 'bg-gradient-to-r from-emerald-500/20 to-teal-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-400 border border-amber-500/30'}`}>{assign.status}</span>
-                          <span className="text-slate-400 font-mono">Son: {assign.dueDate}</span>
-                        </div>
-                        <h4 className="text-sm font-bold text-white">{assign.title}</h4>
-                        <p className="text-xs text-slate-400 italic bg-slate-950/50 p-2 rounded border border-slate-700">{assign.description}</p>
-                        {assign.status === 'Bekliyor' && (
-                          <div className="pt-2 text-right">
-                            <button onClick={() => { setSubmittingAssignmentId(assign.id); setStudentSubmissionUrl('https://docs.google.com/document/d/...'); }} className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-bold px-3 py-1.5 rounded text-xs cursor-pointer">✍️ Teslim Et</button>
-                          </div>
-                        )}
-                        {assign.status === 'Tamamlandı' && (
-                          <div className="pt-2 bg-gradient-to-r from-emerald-500/10 to-teal-500/10 p-2 rounded text-[11px] text-emerald-400 border border-emerald-500/20">✓ Tamamlandı - {assign.submittedAt}</div>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
+              <HomeworkSubmission
+                studentId={currentStudentUser.id}
+                studentName={currentStudentUser.name}
+                assignments={assignments.filter(a => a.studentId === currentStudentUser.id || a.studentId === 'all')}
+                uploadFile={async (file: File) => {
+                  const fd = new FormData();
+                  fd.append('file', file);
+                  fd.append('upload_preset', 'derslik');
+                  const res = await fetch('https://api.cloudinary.com/v1_1/vnpkeqxg/auto/upload', {
+                    method: 'POST',
+                    body: fd,
+                  });
+                  if (!res.ok) {
+                    const errData = await res.json().catch(() => ({}));
+                    throw new Error(errData?.error?.message || `Yükleme hatası: ${res.status}`);
+                  }
+                  const d = await res.json();
+                  return d.secure_url;
+                }}
+                onCompleteHomework={async ({ assignment, uploadedFileUrls, studentNotes, submissionUrl, submittedAt, viaPhone }) => {
+                  const updatedAssign = {
+                    ...assignment,
+                    status: 'Tamamlandı' as const,
+                    submissionUrl,
+                    submissionFiles: uploadedFileUrls,
+                    studentNotes,
+                    submittedAt,
+                  };
+                  setAssignments(prev => prev.map(a => (a.id === assignment.id ? updatedAssign : a)));
+                  await saveDocToFirebase('assignments', updatedAssign.id, updatedAssign);
+                  if (!viaPhone) {
+                    const photoInfo = uploadedFileUrls.length > 0 ? ` (${uploadedFileUrls.length} dosya eklendi)` : '';
+                    const noteInfo = studentNotes && studentNotes !== 'Ödev tamamlandı.' ? ` — Not: ${studentNotes}` : '';
+                    notifyTelegram(
+                      '✅ Ödevini Tamamladı',
+                      currentStudentUser.name,
+                      `"${updatedAssign.title}"${photoInfo}${noteInfo}`
+                    );
+                  }
+                }}
+              />
             )}
 
             {studentTab === 'exams' && (
