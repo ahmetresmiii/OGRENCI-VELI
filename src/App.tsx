@@ -1467,7 +1467,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                 <ClipboardList className="h-4 w-4" /><span>Ödev & Sınav</span>
               </button>
               <button data-ai-tab="summaries" onClick={() => setTeacherTab('summaries')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'summaries' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
-                <FileCheck className="h-4 w-4" /><span>Özetler</span>
+                <FileCheck className="h-4 w-4" /><span>Ödevler</span>
               </button>
               <button data-ai-tab="calendar" onClick={() => setTeacherTab('calendar')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'calendar' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 <CalendarDays className="h-4 w-4" /><span>Takvim</span>
@@ -1989,12 +1989,12 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
               <div className="space-y-6 bg-slate-950/80 p-6 rounded-2xl border border-slate-700/50 backdrop-blur">
                 <h3 className="text-xl font-bold text-white flex items-center space-x-2">
                   <FileCheck className="h-5 w-5 text-emerald-400" />
-                  <span>Gelen Özetler</span>
+                  <span>Gelen Ödevler</span>
                 </h3>
                 {assignments.filter(a => a.status === 'Tamamlandı').length === 0 ? (
                   <div className="p-12 text-center text-slate-500 bg-slate-900/50 rounded-xl border border-dashed border-slate-700">
                     <Clock className="h-8 w-8 text-slate-700 mx-auto" />
-                    <p className="text-sm mt-2">Henüz özet yok.</p>
+                    <p className="text-sm mt-2">Henüz teslim edilen ödev yok.</p>
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -2208,6 +2208,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                   <div className="inline-flex flex-wrap gap-1.5 bg-slate-900 p-1.5 rounded-2xl border border-slate-800">
                     <button
                       type="button"
+                      data-ai-subtab="chats"
                       onClick={() => setAiMgmtTab('chats')}
                       className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
                         aiMgmtTab === 'chats'
@@ -2223,6 +2224,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                     </button>
                     <button
                       type="button"
+                      data-ai-subtab="videos"
                       onClick={() => setAiMgmtTab('videos')}
                       className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
                         aiMgmtTab === 'videos'
@@ -3214,10 +3216,20 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
       {currentRole === 'teacher' && (
         <AiAssistant
           students={students}
+          parents={parents}
           documents={documents}
           categories={categories}
+          assignments={assignments}
+          exams={exams}
+          events={events}
+          aiLogsCount={aiLogs.length}
           currentTab={teacherTab === 'addFile' ? 'aiLogs' : teacherTab}
-          onNavigate={setTeacherTab}
+          onNavigate={(tab, subTab) => {
+            setTeacherTab(tab);
+            if (tab === 'aiLogs' && subTab) {
+              setAiMgmtTab(subTab);
+            }
+          }}
           onFillAssignment={(d) => {
             setAssignStudentId(d.studentId);
             setAssignTitle(d.title);
@@ -3318,6 +3330,161 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
               await saveDocToFirebase('categories', name, { name });
             }
             return uniqueNew.length;
+          }}
+          onDeleteCategories={async (names) => {
+            const targets = names.map(n => n.trim()).filter(n => categories.includes(n));
+            for (const name of targets) {
+              await deleteDocFromFirebase('categories', name);
+            }
+            if (targets.length > 0) {
+              const delSet = new Set(targets);
+              setCategories(prev => prev.filter(c => !delSet.has(c)));
+            }
+            return targets.length;
+          }}
+          onCreateAssignments={async (items) => {
+            const created: Assignment[] = [];
+            for (let i = 0; i < items.length; i++) {
+              const it = items[i];
+              const id = `assign_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`;
+              const newAssign: Assignment = {
+                id,
+                studentId: it.studentId || 'all',
+                title: it.title,
+                description: it.description || 'Detaylı açıklama belirtilmedi.',
+                dueDate: it.dueDate || new Date().toISOString().slice(0, 10),
+                status: 'Bekliyor',
+              };
+              await saveDocToFirebase('assignments', id, newAssign);
+              created.push(newAssign);
+            }
+            if (created.length > 0) {
+              setAssignments(prev => [...created, ...prev]);
+            }
+            return created.length;
+          }}
+          onDeleteAssignments={async (ids) => {
+            const validIds = ids.filter(id => assignments.some(a => a.id === id));
+            for (const id of validIds) {
+              await deleteDocFromFirebase('assignments', id);
+            }
+            if (validIds.length > 0) {
+              const delSet = new Set(validIds);
+              setAssignments(prev => prev.filter(a => !delSet.has(a.id)));
+            }
+            return validIds.length;
+          }}
+          onCreateExams={async (items) => {
+            const created: ExamItem[] = [];
+            for (let i = 0; i < items.length; i++) {
+              const it = items[i];
+              const id = `exam_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`;
+              const newExam: ExamItem = {
+                id,
+                title: it.title,
+                category: it.category || 'Genel Deneme Sınavı',
+                examUrl: it.url || '',
+                description: 'Sınav süresi öğretmen tarafından yönetilir.',
+                createdAt: new Date().toLocaleDateString('tr-TR'),
+              };
+              await saveDocToFirebase('exams', id, newExam);
+              created.push(newExam);
+            }
+            if (created.length > 0) {
+              setExams(prev => [...created, ...prev]);
+            }
+            return created.length;
+          }}
+          onDeleteExams={async (ids) => {
+            const validIds = ids.filter(id => exams.some(e => e.id === id));
+            for (const id of validIds) {
+              await deleteDocFromFirebase('exams', id);
+            }
+            if (validIds.length > 0) {
+              const delSet = new Set(validIds);
+              setExams(prev => prev.filter(e => !delSet.has(e.id)));
+            }
+            return validIds.length;
+          }}
+          onDeleteEvents={async (ids) => {
+            const validIds = ids.filter(id => events.some(e => e.id === id));
+            for (const id of validIds) {
+              await deleteDocFromFirebase('events', id);
+            }
+            if (validIds.length > 0) {
+              const delSet = new Set(validIds);
+              setEvents(prev => prev.filter(e => !delSet.has(e.id)));
+            }
+            return validIds.length;
+          }}
+          onDeleteStudents={async (ids) => {
+            const validIds = ids.filter(id => students.some(s => s.id === id));
+            for (const id of validIds) {
+              await deleteDocFromFirebase('students', id);
+              const relatedAssigns = assignments.filter(a => a.studentId === id);
+              for (const a of relatedAssigns) {
+                await deleteDocFromFirebase('assignments', a.id);
+              }
+            }
+            if (validIds.length > 0) {
+              const delSet = new Set(validIds);
+              setStudents(prev => prev.filter(s => !delSet.has(s.id)));
+              setAssignments(prev => prev.filter(a => !delSet.has(a.studentId)));
+            }
+            return validIds.length;
+          }}
+          onDeleteParents={async (ids) => {
+            const validIds = ids.filter(id => parents.some(p => p.id === id));
+            for (const id of validIds) {
+              await deleteDocFromFirebase('parents', id);
+            }
+            if (validIds.length > 0) {
+              const delSet = new Set(validIds);
+              setParents(prev => prev.filter(p => !delSet.has(p.id)));
+            }
+            return validIds.length;
+          }}
+          onUpdateVideos={async (items) => {
+            let count = 0;
+            const updatedMap = new Map<string, DocumentItem>();
+            for (const it of items) {
+              const existing = documents.find(d => d.id === it.videoId && d.type === 'video');
+              if (!existing) continue;
+              const nextDoc: DocumentItem = {
+                ...existing,
+                ...(it.title !== undefined ? { title: it.title } : {}),
+                ...(it.teacherNotes !== undefined ? { teacherNotes: it.teacherNotes } : {}),
+              };
+              await saveDocToFirebase('documents', nextDoc.id, nextDoc);
+              updatedMap.set(nextDoc.id, nextDoc);
+              count++;
+            }
+            if (updatedMap.size > 0) {
+              setDocuments(prev => prev.map(d => updatedMap.get(d.id) || d));
+            }
+            return count;
+          }}
+          onDeleteVideos={async (ids) => {
+            const safeIds = ids.filter(id => {
+              const found = documents.find(d => d.id === id);
+              return found && found.type === 'video';
+            });
+            for (const id of safeIds) {
+              await deleteDocFromFirebase('documents', id);
+            }
+            if (safeIds.length > 0) {
+              const delSet = new Set(safeIds);
+              setDocuments(prev => prev.filter(d => !delSet.has(d.id)));
+            }
+            return safeIds.length;
+          }}
+          onDeleteAllAiLogs={async () => {
+            const count = aiLogs.length;
+            for (const log of aiLogs) {
+              await deleteDocFromFirebase('aiLogs', log.id);
+            }
+            setAiLogs([]);
+            return count;
           }}
         />
       )}
