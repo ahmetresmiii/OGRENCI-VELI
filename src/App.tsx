@@ -148,6 +148,9 @@ export default function App() {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [exams, setExams] = useState<ExamItem[]>([]);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [announcements, setAnnouncements] = useState<Array<{ id: string; title: string; message: string; createdAt: string; timestamp: number }>>([]);
+  const [newAnnTitle, setNewAnnTitle] = useState('');
+  const [newAnnMessage, setNewAnnMessage] = useState('');
 
   // Tab views
   const [teacherTab, setTeacherTab] = useState<'dashboard' | 'students' | 'parents' | 'documents' | 'assignments' | 'summaries' | 'calendar' | 'aiLogs' | 'addFile'>('dashboard');
@@ -246,7 +249,7 @@ export default function App() {
 
   useEffect(() => {
     ['students','parents','categories','documents','assignments','exams','events'].forEach(k => localStorage.removeItem('derslink_' + k));
-    if (currentRole === 'guest') { logout(); pw.current = {}; setStudents([]); setParents([]); setDocuments([]); setAssignments([]); setExams([]); setEvents([]); return; }
+    if (currentRole === 'guest') { logout(); pw.current = {}; setStudents([]); setParents([]); setDocuments([]); setAssignments([]); setExams([]); setEvents([]); setAnnouncements([]); return; }
     const off: (() => void)[] = [];
     const fail = (e: unknown) => { console.warn(e); setFirebaseStatus('Yerel Mod / Kurallar Bekleniyor'); };
     const watch = (ref: any, set: (items: any[]) => void) => off.push(onSnapshot(ref, (snap: any) => {
@@ -256,6 +259,7 @@ export default function App() {
     watch(collection(db, 'categories'), i => { if (i.length) setCategories(i.map(c => c.name)); });
     watch(collection(db, 'documents'), setDocuments);
     watch(collection(db, 'exams'), setExams);
+    watch(collection(db, 'announcements'), (items) => setAnnouncements([...items].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))));
     if (currentRole === 'teacher') {
       off.push(onSnapshot(collection(db, 'secrets'), snap => {
         snap.forEach(d => { pw.current[d.id] = d.data().password; });
@@ -1511,6 +1515,79 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                   </div>
                 </div>
 
+                <div className="bg-slate-950/65 p-5 sm:p-6 rounded-2xl border border-cyan-500/25 space-y-4 backdrop-blur-xl shadow-xl">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-lg font-bold text-white flex items-center space-x-2">
+                      <Sparkles className="h-5 w-5 text-cyan-400" />
+                      <span>Duyurular</span>
+                    </h3>
+                    <span className="text-[11px] text-cyan-300 font-semibold bg-cyan-500/10 border border-cyan-500/25 px-2.5 py-0.5 rounded-full">
+                      {announcements.length} yayınlı
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                    <input
+                      type="text"
+                      value={newAnnTitle}
+                      onChange={(e) => setNewAnnTitle(e.target.value)}
+                      placeholder="Duyuru başlığı (ör. Hafta Sonu Deneme)"
+                      className="md:col-span-4 bg-slate-900/90 border border-white/10 focus:border-cyan-400/60 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={newAnnMessage}
+                      onChange={(e) => setNewAnnMessage(e.target.value)}
+                      placeholder="Öğrencilere göstermek istediğiniz duyuru mesajı..."
+                      className="md:col-span-6 bg-slate-900/90 border border-white/10 focus:border-cyan-400/60 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const title = newAnnTitle.trim();
+                        const message = newAnnMessage.trim();
+                        if (!title && !message) return;
+                        const id = `ann_${Date.now()}`;
+                        const item = {
+                          id,
+                          title: title || 'Duyuru',
+                          message,
+                          createdAt: new Date().toLocaleDateString('tr-TR'),
+                          timestamp: Date.now(),
+                        };
+                        await saveDocToFirebase('announcements', id, item);
+                        setAnnouncements(prev => [item, ...prev]);
+                        setNewAnnTitle('');
+                        setNewAnnMessage('');
+                      }}
+                      className="md:col-span-2 bg-gradient-to-r from-cyan-500 to-teal-500 hover:brightness-110 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl cursor-pointer transition-all"
+                    >
+                      Yayınla
+                    </button>
+                  </div>
+                  {announcements.length > 0 && (
+                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                      {announcements.map((ann) => (
+                        <div key={ann.id} className="flex items-start justify-between gap-3 p-3 bg-slate-900/80 border border-white/10 rounded-xl">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-white">{ann.title} <span className="text-[10px] font-normal text-slate-400 ml-1.5">{ann.createdAt}</span></p>
+                            {ann.message && <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">{ann.message}</p>}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await deleteDocFromFirebase('announcements', ann.id);
+                              setAnnouncements(prev => prev.filter(x => x.id !== ann.id));
+                            }}
+                            className="text-[11px] font-bold text-rose-400 hover:text-rose-300 px-2 py-1 rounded-lg hover:bg-rose-500/10 shrink-0 cursor-pointer"
+                          >
+                            Sil
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div className="bg-slate-950/80 p-6 rounded-2xl border border-slate-700/50 space-y-4 backdrop-blur">
                   <h3 className="text-lg font-bold text-white flex items-center space-x-2">
                     <BarChart3 className="h-5 w-5 text-amber-400" />
@@ -2604,18 +2681,68 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
         {/* STUDENT DASHBOARD - COLORFUL, NO RECORDINGS */}
         {currentRole === 'student' && currentStudentUser && (
           <div className="space-y-8 animate-fadeIn">
-            <div className="bg-slate-950/65 backdrop-blur-xl p-6 sm:p-7 rounded-3xl shadow-2xl border border-white/10 text-white relative overflow-hidden">
-              <div className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 bg-emerald-500/15 rounded-full blur-3xl" />
-              <div className="pointer-events-none absolute -bottom-24 -left-16 w-56 h-56 bg-purple-500/15 rounded-full blur-3xl" />
-              <div className="space-y-2 relative z-10">
-                <span className="inline-flex items-center gap-1.5 bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                  Öğrenci Paneli
-                </span>
-                <h2 className="text-2xl sm:text-3xl font-black tracking-tight">Hoş Geldin, {currentStudentUser.name}</h2>
-                <p className="text-slate-300/85 text-xs sm:text-sm max-w-2xl">Ödevlerin, dokümanların, sınavların ve Çalışma Arkadaşın burada hazır.</p>
-              </div>
-            </div>
+            {(() => {
+              const myAllAssigns = assignments.filter(a => a.studentId === currentStudentUser.id || a.studentId === 'all');
+              const myDoneCount = myAllAssigns.filter(a => a.status === 'Tamamlandı').length;
+              const myPendingCount = myAllAssigns.filter(a => a.status === 'Bekliyor').length;
+              const pct = myAllAssigns.length > 0 ? Math.round((myDoneCount / myAllAssigns.length) * 100) : 0;
+              const radius = 26;
+              const circ = 2 * Math.PI * radius;
+              const offset = circ - (pct / 100) * circ;
+              const nextEvt = [...events]
+                .filter(e => e.status === 'Planlandı' && e.date)
+                .sort((a, b) => String(a.date).localeCompare(String(b.date)))[0];
+              const daysUntilEvt = nextEvt
+                ? Math.ceil((new Date(`${nextEvt.date}T00:00:00`).getTime() - new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00').getTime()) / 86400000)
+                : null;
+              return (
+                <div className="bg-slate-950/65 backdrop-blur-xl p-6 sm:p-7 rounded-3xl shadow-2xl border border-white/10 text-white relative overflow-hidden">
+                  <div className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 bg-emerald-500/15 rounded-full blur-3xl" />
+                  <div className="pointer-events-none absolute -bottom-24 -left-16 w-56 h-56 bg-purple-500/15 rounded-full blur-3xl" />
+                  <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+                    <div className="space-y-2">
+                      <span className="inline-flex items-center gap-1.5 bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        Öğrenci Paneli
+                      </span>
+                      <h2 className="text-2xl sm:text-3xl font-black tracking-tight">Hoş Geldin, {currentStudentUser.name}</h2>
+                      <p className="text-slate-300/85 text-xs sm:text-sm max-w-2xl">Ödevlerin, duyuruların, sınavların ve Çalışma Arkadaşın burada hazır.</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex items-center gap-3 bg-slate-900/75 border border-white/10 rounded-2xl px-4 py-2.5 backdrop-blur-md">
+                        <div className="relative w-14 h-14 flex items-center justify-center shrink-0">
+                          <svg className="w-14 h-14 -rotate-90" viewBox="0 0 64 64">
+                            <circle cx="32" cy="32" r={radius} stroke="rgba(255,255,255,0.12)" strokeWidth="6" fill="none" />
+                            <circle cx="32" cy="32" r={radius} stroke="#34d399" strokeWidth="6" fill="none" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={offset} />
+                          </svg>
+                          <span className="absolute text-xs font-black text-white">%{pct}</span>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Ödev Hedefi</p>
+                          <p className="text-xs font-bold text-emerald-300">{myDoneCount} / {myAllAssigns.length} tamam</p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <div className="bg-slate-900/75 border border-amber-500/25 rounded-2xl px-3.5 py-2.5 min-w-[92px]">
+                          <p className="text-[10px] text-amber-300/80 font-bold uppercase">Bekleyen</p>
+                          <p className="text-lg font-black text-white leading-tight">{myPendingCount}</p>
+                        </div>
+                        <div className="bg-slate-900/75 border border-cyan-500/25 rounded-2xl px-3.5 py-2.5 min-w-[92px]">
+                          <p className="text-[10px] text-cyan-300/80 font-bold uppercase">Duyuru</p>
+                          <p className="text-lg font-black text-white leading-tight">{announcements.length}</p>
+                        </div>
+                        <div className="bg-slate-900/75 border border-purple-500/25 rounded-2xl px-3.5 py-2.5 min-w-[104px]">
+                          <p className="text-[10px] text-purple-300/80 font-bold uppercase">Sıradaki Ders</p>
+                          <p className="text-xs font-black text-white leading-tight mt-1">
+                            {daysUntilEvt === null ? 'Planlı yok' : daysUntilEvt <= 0 ? 'Bugün!' : daysUntilEvt === 1 ? 'Yarın' : `${daysUntilEvt} gün kaldı`}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="bg-slate-950/60 p-1.5 rounded-2xl border border-white/10 flex flex-wrap gap-1 backdrop-blur-xl shadow-xl">
               <button data-ai-stab="dashboard" onClick={() => handleStudentTabChange('dashboard')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'dashboard' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>🏠 Ana Sayfa</button>
@@ -2655,53 +2782,173 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/10 p-4 rounded-xl border border-amber-500/30 space-y-3 backdrop-blur">
-                    <h4 className="text-xs font-bold text-amber-300 uppercase flex items-center space-x-2"><Target className="h-4 w-4" /><span>Bekleyen Ödevler</span></h4>
-                    {assignments.filter(a => (a.studentId === currentStudentUser.id || a.studentId === 'all') && a.status === 'Bekliyor').length === 0 ? (
-                      <p className="text-xs text-slate-500 py-4 text-center">Bekleyen ödev yok! 🎉</p>
-                    ) : (
-                      <div className="space-y-2">
-                        {assignments.filter(a => (a.studentId === currentStudentUser.id || a.studentId === 'all') && a.status === 'Bekliyor').map(a => (
-                          <div key={a.id} className="p-2 bg-slate-900 rounded border border-slate-700 text-xs">
-                            <p className="font-bold text-white">{a.title}</p>
-                            <p className="text-[10px] text-amber-400">Son: {a.dueDate}</p>
+                {(() => {
+                  const todayMs = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00').getTime();
+                  const getDaysLabel = (dateStr?: string) => {
+                    if (!dateStr) return null;
+                    const diff = Math.ceil((new Date(`${dateStr}T00:00:00`).getTime() - todayMs) / 86400000);
+                    if (isNaN(diff)) return null;
+                    if (diff < 0) return { text: 'Süresi geçti', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/30' };
+                    if (diff === 0) return { text: 'Bugün', cls: 'bg-amber-500/25 text-amber-200 border-amber-400/40' };
+                    if (diff === 1) return { text: 'Yarın', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/30' };
+                    return { text: `${diff} gün kaldı`, cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
+                  };
+                  const pendingList = assignments.filter(a => (a.studentId === currentStudentUser.id || a.studentId === 'all') && a.status === 'Bekliyor');
+                  const plannedList = [...events]
+                    .filter(e => e.status === 'Planlandı')
+                    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+                  const recentVideos = documents.filter(d => d.type === 'video').slice(-3).reverse();
+                  const getYtThumb = (url?: string) => {
+                    if (!url) return null;
+                    const m = url.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([A-Za-z0-9_-]{11})/);
+                    return m ? `https://img.youtube.com/vi/${m[1]}/mqdefault.jpg` : null;
+                  };
+
+                  return (
+                    <>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/10 p-4 rounded-2xl border border-amber-500/30 space-y-3 backdrop-blur-xl">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-xs font-bold text-amber-300 uppercase flex items-center space-x-2">
+                              <Target className="h-4 w-4" />
+                              <span>Bekleyen Ödevler</span>
+                            </h4>
+                            <button
+                              type="button"
+                              onClick={() => handleStudentTabChange('assignments')}
+                              className="text-[11px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer"
+                            >
+                              Ödeve Git →
+                            </button>
                           </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div className="bg-gradient-to-br from-blue-500/10 to-cyan-500/10 p-4 rounded-xl border border-blue-500/30 space-y-3 backdrop-blur">
-                    <h4 className="text-xs font-bold text-blue-300 uppercase flex items-center space-x-2"><BookOpen className="h-4 w-4" /><span>Son Dokümanlar</span></h4>
-                    {nonVideoDocs.length === 0 ? (
-                      <p className="text-xs text-slate-500 py-4 text-center">Doküman yok.</p>
-                    ) : (
-                      <div className="space-y-2">
-                        {nonVideoDocs.slice(-3).map(doc => (
-                          <div key={doc.id} className="p-2 bg-slate-900 rounded border border-slate-700 text-xs flex items-center justify-between">
-                            <p className="font-bold text-slate-200 truncate max-w-[120px]">{doc.title}</p>
-                            <a href={doc.url} target={doc.type !== 'pdf' ? '_blank' : undefined} download={doc.type === 'pdf' ? doc.fileName || 'dokuman.pdf' : undefined} rel="noreferrer" className="text-xs text-blue-400 hover:underline">Aç ↗</a>
+                          {pendingList.length === 0 ? (
+                            <p className="text-xs text-slate-400 py-6 text-center">Bekleyen ödev yok! 🎉</p>
+                          ) : (
+                            <div className="space-y-2">
+                              {pendingList.slice(0, 3).map(a => {
+                                const badge = getDaysLabel(a.dueDate);
+                                return (
+                                  <button
+                                    key={a.id}
+                                    type="button"
+                                    onClick={() => handleStudentTabChange('assignments')}
+                                    className="w-full text-left p-3 bg-slate-900/90 hover:bg-slate-800/90 rounded-xl border border-white/10 text-xs transition-colors cursor-pointer space-y-1.5"
+                                  >
+                                    <p className="font-bold text-white leading-snug">{a.title}</p>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[10px] text-amber-400 font-mono">Son: {a.dueDate}</span>
+                                      {badge && (
+                                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badge.cls}`}>
+                                          {badge.text}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="bg-gradient-to-br from-cyan-500/10 to-teal-500/10 p-4 rounded-2xl border border-cyan-500/30 space-y-3 backdrop-blur-xl">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-xs font-bold text-cyan-300 uppercase flex items-center space-x-2">
+                              <Sparkles className="h-4 w-4" />
+                              <span>Duyurular</span>
+                            </h4>
+                            <span className="text-[10px] font-bold text-cyan-300/80">{announcements.length} adet</span>
                           </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div className="bg-gradient-to-br from-purple-500/10 to-violet-500/10 p-4 rounded-xl border border-purple-500/30 space-y-3 backdrop-blur">
-                    <h4 className="text-xs font-bold text-purple-300 uppercase flex items-center space-x-2"><Calendar className="h-4 w-4" /><span>Gelecek Dersler</span></h4>
-                    {events.filter(e => e.status === 'Planlandı').length === 0 ? (
-                      <p className="text-xs text-slate-500 py-4 text-center">Planlı ders yok.</p>
-                    ) : (
-                      <div className="space-y-2">
-                        {events.filter(e => e.status === 'Planlandı').map(e => (
-                          <div key={e.id} className="p-2 bg-slate-900 rounded border border-slate-700 text-xs">
-                            <p className="font-bold text-purple-300">{e.title}</p>
-                            <p className="text-[10px] text-slate-400">{e.date} - {e.time}</p>
+                          {announcements.length === 0 ? (
+                            <p className="text-xs text-slate-400 py-6 text-center">Şu an yeni duyuru yok.</p>
+                          ) : (
+                            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                              {announcements.slice(0, 5).map(ann => (
+                                <div key={ann.id} className="p-3 bg-slate-900/90 rounded-xl border border-cyan-500/20 text-xs space-y-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <p className="font-bold text-white leading-snug">{ann.title}</p>
+                                    <span className="text-[10px] text-slate-400 shrink-0">{ann.createdAt}</span>
+                                  </div>
+                                  {ann.message && <p className="text-[11px] text-slate-300 leading-relaxed">{ann.message}</p>}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="bg-gradient-to-br from-purple-500/10 to-violet-500/10 p-4 rounded-2xl border border-purple-500/30 space-y-3 backdrop-blur-xl">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-xs font-bold text-purple-300 uppercase flex items-center space-x-2">
+                              <Calendar className="h-4 w-4" />
+                              <span>Gelecek Dersler</span>
+                            </h4>
+                            <button
+                              type="button"
+                              onClick={() => handleStudentTabChange('calendar')}
+                              className="text-[11px] font-bold text-purple-300 hover:text-purple-200 cursor-pointer"
+                            >
+                              Takvime Git →
+                            </button>
                           </div>
-                        ))}
+                          {plannedList.length === 0 ? (
+                            <p className="text-xs text-slate-400 py-6 text-center">Planlı ders yok.</p>
+                          ) : (
+                            <div className="space-y-2">
+                              {plannedList.slice(0, 3).map(e => {
+                                const badge = getDaysLabel(e.date);
+                                return (
+                                  <div key={e.id} className="p-3 bg-slate-900/90 rounded-xl border border-white/10 text-xs space-y-1.5">
+                                    <p className="font-bold text-purple-200 leading-snug">{e.title}</p>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[10px] text-slate-400 font-mono">{e.date} • {e.time}</span>
+                                      {badge && (
+                                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badge.cls}`}>
+                                          {badge.text}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    )}
-                  </div>
-                </div>
+
+                      {recentVideos.length > 0 && (
+                        <div className="bg-slate-950/65 p-5 rounded-2xl border border-white/10 backdrop-blur-xl space-y-3">
+                          <h4 className="text-xs font-bold text-emerald-300 uppercase tracking-wide flex items-center gap-2">
+                            <BookOpen className="h-4 w-4" />
+                            <span>Son Konu Anlatım Videoları</span>
+                          </h4>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                            {recentVideos.map(vid => {
+                              const thumb = getYtThumb(vid.url);
+                              return (
+                                <a
+                                  key={vid.id}
+                                  href={vid.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="group bg-slate-900/85 hover:bg-slate-800/90 border border-white/10 hover:border-emerald-400/40 rounded-2xl overflow-hidden transition-all"
+                                >
+                                  {thumb && (
+                                    <div className="aspect-video w-full overflow-hidden bg-slate-950">
+                                      <img src={thumb} alt={vid.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                                    </div>
+                                  )}
+                                  <div className="p-3">
+                                    <p className="text-xs font-bold text-white line-clamp-2 leading-snug">{vid.title}</p>
+                                    <span className="inline-block text-[10px] font-bold text-emerald-300 mt-1.5">Videoyu İzle ↗</span>
+                                  </div>
+                                </a>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             )}
 
