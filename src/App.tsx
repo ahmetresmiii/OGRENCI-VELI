@@ -1226,18 +1226,51 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                   Yapay zeka destekli çalışma arkadaşı, ödev takibi, konu anlatım videoları ve veli bilgilendirmesi tek bir sade panelde.
                 </p>
 
-                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 pt-1">
-                  <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900/70 border border-emerald-500/25 text-xs font-bold text-slate-200 backdrop-blur">
-                    <Sparkles className="h-4 w-4 text-emerald-400" />
-                    <span>AI Çalışma Arkadaşı</span>
+                {/* İkinci görseldeki gibi katmanlı cam kart vitrini */}
+                <div className="relative mx-auto lg:mx-0 max-w-md h-56 sm:h-52 pt-4 select-none">
+                  {/* Arka cam panel */}
+                  <div className="absolute inset-x-6 top-6 bottom-2 rounded-3xl bg-white/[0.04] border border-white/10 backdrop-blur-md shadow-2xl p-6 flex flex-col justify-end">
+                    <div className="space-y-2.5 w-36 opacity-55">
+                      <div className="h-2 rounded-full bg-white/25 w-full" />
+                      <div className="h-2 rounded-full bg-white/20 w-4/5" />
+                      <div className="h-2 rounded-full bg-white/15 w-3/5" />
+                    </div>
                   </div>
-                  <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900/70 border border-amber-500/25 text-xs font-bold text-slate-200 backdrop-blur">
-                    <FileCheck className="h-4 w-4 text-amber-400" />
-                    <span>Güncel Ödev Teslim Sistemi</span>
+
+                  {/* Üst sol yüzen AI Asistan kartı */}
+                  <div className="absolute left-0 top-10 sm:top-9 right-16 bg-slate-900/75 border border-white/15 backdrop-blur-xl rounded-2xl px-4 py-3.5 shadow-xl flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-purple-500/20 border border-purple-400/30 flex items-center justify-center shrink-0">
+                      <Sparkles className="h-4 w-4 text-purple-300" />
+                    </div>
+                    <div className="text-left min-w-0">
+                      <p className="text-[11px] font-semibold text-slate-400">AI Çalışma Arkadaşı:</p>
+                      <p className="text-xs sm:text-sm font-bold text-white leading-snug">Bugün hangi konuyu çalışıyoruz?</p>
+                    </div>
                   </div>
-                  <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900/70 border border-purple-500/25 text-xs font-bold text-slate-200 backdrop-blur">
-                    <BookOpen className="h-4 w-4 text-purple-400" />
-                    <span>Konu Videoları</span>
+
+                  {/* Sağ üst küçük kitap ikonu kutusu */}
+                  <div className="absolute right-2 top-3 w-12 h-12 rounded-2xl bg-slate-900/70 border border-amber-400/25 backdrop-blur-xl flex items-center justify-center shadow-lg">
+                    <BookOpen className="h-5 w-5 text-amber-300" />
+                  </div>
+
+                  {/* Sol alt küçük kep ikonu kutusu */}
+                  <div className="absolute left-2 bottom-0 w-12 h-12 rounded-2xl bg-slate-900/70 border border-sky-400/25 backdrop-blur-xl flex items-center justify-center shadow-lg">
+                    <GraduationCap className="h-5 w-5 text-sky-300" />
+                  </div>
+
+                  {/* Sağ alt yüzen Karekodla Ödev / Video kartı */}
+                  <div className="absolute right-0 bottom-0 bg-slate-900/80 border border-white/15 backdrop-blur-xl rounded-2xl px-4 py-3 shadow-xl flex items-center gap-3">
+                    <div className="relative w-10 h-10 flex items-center justify-center shrink-0">
+                      <svg viewBox="0 0 36 36" className="w-10 h-10 -rotate-90">
+                        <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(148,163,184,0.2)" strokeWidth="3.5" />
+                        <circle cx="18" cy="18" r="15" fill="none" stroke="#34d399" strokeWidth="3.5" strokeDasharray="79 95" strokeLinecap="round" />
+                      </svg>
+                      <Check className="h-4 w-4 text-emerald-300 absolute" />
+                    </div>
+                    <div className="text-left">
+                      <p className="text-[11px] font-semibold text-slate-400 leading-tight">Karekodla Ödev</p>
+                      <p className="text-sm font-black text-white leading-tight mt-0.5">&amp; Konu Videoları</p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -3106,8 +3139,8 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
       {/* FOOTER */}
       <footer className="mt-16 border-t border-slate-700/50 bg-slate-950/80 py-8 text-xs text-slate-500 text-center backdrop-blur">
         <div className="max-w-7xl mx-auto px-4 space-y-2">
-          <p className="font-bold text-slate-400">DERSLİNK YENİ SÜRÜM 8.1</p>
-          <p>Öğrenci için pratik, öğretmen için profesyonel. Eğitimde dijitalleşmenin en kısa yoluyla tanışın! <code className="text-amber-400">BAŞARILAR</code> • AHMET ÖĞRETMEN BURALARDAYDI</p>
+          <p className="font-bold text-slate-400">DersLink — Öğretmen, Öğrenci & Veli Platformu (Firebase Firestore Bağlantılı)</p>
+          <p>Öğrenci için pratik, öğretmen için profesyonel. Eğitimde dijitalleşmenin en kısa yoluyla tanışın! <code className="text-amber-400">BAŞARILAR</code> • PDF & Ekran Kaydı • Çift Yönlü Cloud & Yerel Senkronizasyon © 2026</p>
           <div className="pt-2 flex justify-center space-x-4">
             <button onClick={() => setCurrentRole('guest')} className="text-amber-400 hover:underline font-bold">Giriş Ekranına Dön</button>
           </div>
