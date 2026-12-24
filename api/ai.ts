@@ -98,6 +98,7 @@ export default async function handler(req: any, res: any) {
       students = [],
       assignments = [],
       documents = [],
+      categories = [],
       currentDate = '',
       currentTab = 'dashboard',
       mode = 'teacher',
@@ -116,6 +117,9 @@ export default async function handler(req: any, res: any) {
 
     const videoDocs = Array.isArray(documents)
       ? documents.filter((d: any) => String(d?.type || '').toLowerCase() === 'video')
+      : [];
+    const nonVideoDocs = Array.isArray(documents)
+      ? documents.filter((d: any) => String(d?.type || '').toLowerCase() !== 'video')
       : [];
 
     const systemPrompt =
@@ -153,12 +157,19 @@ Kurallar:
 Bugünün tarihi: ${currentDate || new Date().toISOString().slice(0, 10)}
 Şu anki sekme: ${currentTab}
 Mevcut öğrenciler (yalnızca ad): ${Array.isArray(students) && students.length ? students.join(', ') : 'yok'}
+Mevcut kategoriler: ${Array.isArray(categories) && categories.length ? categories.join(', ') : 'Genel'}
+Mevcut DOKÜMANLAR (video hariç, JSON): ${JSON.stringify(nonVideoDocs.slice(0, 120).map((d: any) => ({ id: d.id, title: d.title, category: d.category, type: d.type, url: d.url, targetStudentIds: d.targetStudentIds || [] })))}
+Toplam doküman sayısı (video hariç): ${nonVideoDocs.length}
 
 YALNIZCA geçerli bir JSON nesnesi döndür. Şema:
 {
   "reply": "Öğretmene kısa, net, samimi Türkçe yanıt",
   "actions": [
-    { "type": "navigate", "tab": "dashboard" | "students" | "parents" | "documents" | "assignments" | "summaries" | "calendar" },
+    { "type": "navigate", "tab": "dashboard" | "students" | "parents" | "documents" | "assignments" | "summaries" | "calendar" | "aiLogs" },
+    { "type": "create_documents", "items": [ { "title": "Başlık", "category": "Kategori", "docType": "pdf" | "google-doc" | "note", "url": "https://... veya boş", "teacherNotes": "Öğretmen notu / içerik", "studentNames": ["all veya öğrenci adı"] } ] },
+    { "type": "update_documents", "items": [ { "docId": "doküman id", "title": "yeni başlık (opsiyonel)", "category": "yeni kategori (opsiyonel)", "teacherNotes": "yeni not (opsiyonel)", "url": "yeni link (opsiyonel)", "studentNames": ["all veya öğrenci adları (opsiyonel)"] } ] },
+    { "type": "delete_documents", "scope": "all" | "ids", "docIds": ["doküman id listesi"], "reason": "kısa açıklama" },
+    { "type": "create_categories", "categories": ["Yeni Kategori 1", "Yeni Kategori 2"] },
     { "type": "fill_assignment", "studentName": "all veya öğrenci adı", "title": "Ödev başlığı", "dueDate": "YYYY-MM-DD", "description": "Talimatlar veya Türkçe soruları" },
     { "type": "fill_event", "studentName": "all veya öğrenci adı", "title": "Ders adı", "date": "YYYY-MM-DD", "time": "HH:MM", "description": "Kısa detay" },
     { "type": "fill_student", "name": "Ad Soyad", "username": "kucukharf_kullaniciadi", "password": "en az 6 karakter sifre" },
@@ -171,7 +182,15 @@ Kurallar:
 - Kullanıcı soru/ödev isterse Türkçe sorularını kaliteli şekilde "description" içine mutlaka yaz.
 - Yeni öğrenci/veli oluşturulurken kullanıcı adı veya şifre verilmediyse Türkçe karakter içermeyen basit bir kullanıcı adı ve en az 6 karakterli kolay bir şifre öner.
 - Formu yalnızca doldur; gönderme onayını her zaman öğretmen verir. "reply" içinde kontrol edip kaydedebileceğini belirt.
-- Yalnızca sohbet veya Türkçe soru çözümü istendiyse "actions" dizisini boş [] bırak.`;
+- Yalnızca sohbet veya Türkçe soru çözümü istendiyse "actions" dizisini boş [] bırak.
+Doküman yönetimi kuralları:
+- Öğretmen tekli veya toplu doküman ekleme isterse "create_documents" kullan (ister 1 tane, ister 20 tane).
+- Kategori değiştirme, başlık/not düzenleme veya belirli öğrencilere toplu atama isterse "update_documents" kullan (yalnızca değişen alanları koy).
+- "Bütün dokümanları sil" / "tüm dokümanları temizle" derse { "type": "delete_documents", "scope": "all", "docIds": [], "reason": "Tüm dokümanlar silinecek (videolar korunur)" } döndür.
+- Belirli doküman(lar)ı veya bir kategorideki dokümanları silmek isterse mevcut doküman id'lerini bulup "scope": "ids" ve "docIds": [...] döndür.
+- Yeni kategori(ler) eklemek isterse "create_categories" kullan.
+- Doküman işlemlerinde arayüz öğretmenden son onayı (Onayla butonu) alacak; bu yüzden yanıtında işlemi hazırladığını ve onay beklediğini belirt.
+- Konu anlatım videoları ayrı yönetilir; aksi açıkça söylenmedikçe doküman silme/güncelleme işlemleri yalnızca video olmayan dokümanları etkiler.`;
 
     const result = await callGeminiWithFallback(apiKey, {
       systemInstruction: { parts: [{ text: systemPrompt }] },
