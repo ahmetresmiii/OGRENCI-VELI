@@ -183,6 +183,7 @@ export default function App() {
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
   const [studentDocSearch, setStudentDocSearch] = useState('');
   const [studentDocCategory, setStudentDocCategory] = useState('all');
+  const [studentUsage, setStudentUsage] = useState<Record<string, number>>({});
   const [studentTab, setStudentTab] = useState<'dashboard' | 'documents' | 'assignments' | 'exams' | 'calendar'>('dashboard');
   const [parentTab, setParentTab] = useState<'dashboard' | 'student-status' | 'recordings' | 'calendar'>('dashboard');
 
@@ -740,8 +741,30 @@ export default function App() {
     calendar: 'Takvim',
   };
 
+  useEffect(() => {
+    if (!currentStudentUser) {
+      setStudentUsage({});
+      return;
+    }
+    try {
+      const saved = localStorage.getItem(`derslink_usage_${currentStudentUser.id}`);
+      setStudentUsage(saved ? JSON.parse(saved) : {});
+    } catch {
+      setStudentUsage({});
+    }
+  }, [currentStudentUser?.id]);
+
   const handleStudentTabChange = (tab: 'dashboard' | 'documents' | 'assignments' | 'exams' | 'calendar') => {
     setStudentTab(tab);
+    if (currentStudentUser && tab !== 'dashboard') {
+      setStudentUsage(prev => {
+        const next = { ...prev, [tab]: (prev[tab] || 0) + 1 };
+        try {
+          localStorage.setItem(`derslink_usage_${currentStudentUser.id}`, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+    }
     if (currentStudentUser && tab !== studentTab) {
       notifyTelegram('👀 Sekme Değiştirdi', currentStudentUser.name, `${STUDENT_TAB_LABELS[tab] || tab} sekmesini açtı.`);
     }
@@ -2754,33 +2777,100 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
 
             {studentTab === 'dashboard' && (
               <div className="space-y-6">
-                <div className="bg-slate-950/80 p-6 rounded-2xl border border-emerald-500/30 space-y-4 backdrop-blur">
-                  <h3 className="text-lg font-bold text-white flex items-center space-x-2">
-                    <Award className="h-5 w-5 text-amber-400" />
-                    <span>📌 Son Derslerimiz & Öneriler</span>
-                  </h3>
-                  {events.filter(e => e.status.includes('Ders Yapıldı')).length === 0 ? (
-                    <p className="text-xs text-slate-500 py-6 text-center">Henüz tamamlanmış ders yok.</p>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {events.filter(e => e.status.includes('Ders Yapıldı')).map(evt => (
-                        <div key={evt.id} className="bg-gradient-to-br from-slate-900 to-slate-800 p-4 rounded-xl border border-emerald-500/20 space-y-3">
-                          <div className="flex justify-between items-center text-[10px]">
-                            <span className="bg-gradient-to-r from-emerald-500/20 to-teal-500/20 text-emerald-400 font-mono px-2 py-0.5 rounded border border-emerald-500/30">✓ İŞLENDİ</span>
-                            <span className="text-slate-400 font-mono">{evt.date}</span>
-                          </div>
-                          <h4 className="text-sm font-bold text-white">{evt.title}</h4>
-                          {evt.teacherSummary && (
-                            <div className="p-3 bg-emerald-500/10 rounded-lg border border-emerald-500/20 text-xs">
-                              <span className="font-bold text-emerald-300">💡 Öneri:</span>
-                              <p className="text-slate-300 mt-1">{evt.teacherSummary}</p>
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                {(() => {
+                  const pendingCount = assignments.filter(a => (a.studentId === currentStudentUser.id || a.studentId === 'all') && a.status === 'Bekliyor').length;
+                  const plannedCount = events.filter(e => e.status === 'Planlandı').length;
+                  const shortcuts: Array<{
+                    key: 'assignments' | 'documents' | 'exams' | 'calendar';
+                    title: string;
+                    meta: string;
+                    emoji: string;
+                    border: string;
+                    accent: string;
+                  }> = [
+                    {
+                      key: 'assignments',
+                      title: 'Ödevlerim',
+                      meta: pendingCount > 0 ? `${pendingCount} bekleyen ödev` : 'Hepsi tamamlandı',
+                      emoji: '📝',
+                      border: 'border-amber-500/30 hover:border-amber-400/60',
+                      accent: 'text-amber-300',
+                    },
+                    {
+                      key: 'documents',
+                      title: 'Dokümanlar',
+                      meta: `${nonVideoDocs.length} doküman hazır`,
+                      emoji: '📚',
+                      border: 'border-cyan-500/30 hover:border-cyan-400/60',
+                      accent: 'text-cyan-300',
+                    },
+                    {
+                      key: 'exams',
+                      title: 'Sınavlar',
+                      meta: `${exams.length} deneme sınavı`,
+                      emoji: '🎯',
+                      border: 'border-rose-500/30 hover:border-rose-400/60',
+                      accent: 'text-rose-300',
+                    },
+                    {
+                      key: 'calendar',
+                      title: 'Takvim',
+                      meta: plannedCount > 0 ? `${plannedCount} planlı ders` : 'Planlı ders yok',
+                      emoji: '📅',
+                      border: 'border-purple-500/30 hover:border-purple-400/60',
+                      accent: 'text-purple-300',
+                    },
+                  ];
+                  const sorted = [...shortcuts].sort(
+                    (a, b) => (studentUsage[b.key] || 0) - (studentUsage[a.key] || 0)
+                  );
+                  const maxHits = studentUsage[sorted[0]?.key] || 0;
+                  return (
+                    <div className="bg-slate-950/65 p-4 sm:p-5 rounded-2xl border border-white/10 backdrop-blur-xl space-y-3 shadow-xl">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-2">
+                          <Sparkles className="h-4 w-4 text-emerald-400" />
+                          <span>Hızlı Kısayollar</span>
+                        </h3>
+                        <span className="text-[10px] text-slate-400">
+                          {maxHits > 0 ? 'En sık girdiklerin üstte' : 'Kullandıkça sana göre sıralanır'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        {sorted.map((item, idx) => {
+                          const hits = studentUsage[item.key] || 0;
+                          const isTop = idx === 0 && maxHits > 0;
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => handleStudentTabChange(item.key)}
+                              className={`relative text-left p-3.5 rounded-2xl bg-slate-900/80 hover:bg-slate-800/90 border ${item.border} transition-all cursor-pointer group`}
+                            >
+                              {isTop && (
+                                <span className="absolute top-2.5 right-2.5 text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">
+                                  En sık
+                                </span>
+                              )}
+                              <div className="flex items-center gap-2.5">
+                                <span className="text-xl">{item.emoji}</span>
+                                <div className="min-w-0">
+                                  <p className={`text-xs font-black ${item.accent} group-hover:text-white transition-colors truncate`}>
+                                    {item.title}
+                                  </p>
+                                  <p className="text-[10px] text-slate-400 truncate mt-0.5">{item.meta}</p>
+                                </div>
+                              </div>
+                              {hits > 0 && (
+                                <p className="text-[9px] text-slate-500 mt-2">{hits} kez açtın</p>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  )}
-                </div>
+                  );
+                })()}
 
                 {(() => {
                   const todayMs = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00').getTime();
