@@ -3214,7 +3214,9 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
       {currentRole === 'teacher' && (
         <AiAssistant
           students={students}
-          currentTab={teacherTab}
+          documents={documents}
+          categories={categories}
+          currentTab={teacherTab === 'addFile' ? 'aiLogs' : teacherTab}
           onNavigate={setTeacherTab}
           onFillAssignment={(d) => {
             setAssignStudentId(d.studentId);
@@ -3244,6 +3246,78 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
             setExamTitle(d.title);
             if (d.category) setExamCat(d.category);
             setExamUrl(d.url);
+          }}
+          onCreateDocuments={async (items) => {
+            let count = 0;
+            const created: DocumentItem[] = [];
+            for (let i = 0; i < items.length; i++) {
+              const it = items[i];
+              const id = `doc_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`;
+              const newDoc: DocumentItem = {
+                id,
+                title: it.title,
+                category: it.category || categories[0] || 'Genel',
+                type: it.type || 'note',
+                url: it.url || '',
+                teacherNotes: it.teacherNotes || '',
+                createdAt: new Date().toLocaleDateString('tr-TR'),
+                targetStudentIds: it.targetStudentIds || [],
+              };
+              await saveDocToFirebase('documents', id, newDoc);
+              created.push(newDoc);
+              count++;
+            }
+            if (created.length) {
+              setDocuments(prev => [...prev, ...created]);
+            }
+            return count;
+          }}
+          onUpdateDocuments={async (items) => {
+            let count = 0;
+            const updatedMap = new Map<string, DocumentItem>();
+            for (const it of items) {
+              const existing = documents.find(d => d.id === it.docId);
+              if (!existing || existing.type === 'video') continue;
+              const nextDoc: DocumentItem = {
+                ...existing,
+                ...(it.title !== undefined ? { title: it.title } : {}),
+                ...(it.category !== undefined ? { category: it.category } : {}),
+                ...(it.teacherNotes !== undefined ? { teacherNotes: it.teacherNotes } : {}),
+                ...(it.url !== undefined ? { url: it.url } : {}),
+                ...(it.targetStudentIds !== undefined ? { targetStudentIds: it.targetStudentIds } : {}),
+              };
+              await saveDocToFirebase('documents', nextDoc.id, nextDoc);
+              updatedMap.set(nextDoc.id, nextDoc);
+              count++;
+            }
+            if (updatedMap.size > 0) {
+              setDocuments(prev => prev.map(d => updatedMap.get(d.id) || d));
+            }
+            return count;
+          }}
+          onDeleteDocuments={async (docIds) => {
+            const safeIds = docIds.filter(id => {
+              const found = documents.find(d => d.id === id);
+              return found && found.type !== 'video';
+            });
+            for (const id of safeIds) {
+              await deleteDocFromFirebase('documents', id);
+            }
+            if (safeIds.length > 0) {
+              const delSet = new Set(safeIds);
+              setDocuments(prev => prev.filter(d => !delSet.has(d.id)));
+            }
+            return safeIds.length;
+          }}
+          onCreateCategories={async (names) => {
+            const uniqueNew = Array.from(new Set(names.map(n => n.trim()).filter(n => n && !categories.includes(n))));
+            if (uniqueNew.length === 0) return 0;
+            const merged = [...categories, ...uniqueNew];
+            setCategories(merged);
+            for (const name of uniqueNew) {
+              await saveDocToFirebase('categories', name, { name });
+            }
+            return uniqueNew.length;
           }}
         />
       )}
