@@ -1233,7 +1233,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                   </div>
                   <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900/70 border border-amber-500/25 text-xs font-bold text-slate-200 backdrop-blur">
                     <FileCheck className="h-4 w-4 text-amber-400" />
-                    <span>Karekodla Ödev</span>
+                    <span>Güncel Ödev Teslim Sistemi</span>
                   </div>
                   <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900/70 border border-purple-500/25 text-xs font-bold text-slate-200 backdrop-blur">
                     <BookOpen className="h-4 w-4 text-purple-400" />
@@ -3106,8 +3106,8 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
       {/* FOOTER */}
       <footer className="mt-16 border-t border-slate-700/50 bg-slate-950/80 py-8 text-xs text-slate-500 text-center backdrop-blur">
         <div className="max-w-7xl mx-auto px-4 space-y-2">
-          <p className="font-bold text-slate-400">DersLink — Öğretmen, Öğrenci & Veli Platformu (Firebase Firestore Bağlantılı)</p>
-          <p>Öğrenci için pratik, öğretmen için profesyonel. Eğitimde dijitalleşmenin en kısa yoluyla tanışın! <code className="text-amber-400">BAŞARILAR</code> • PDF & Ekran Kaydı • Çift Yönlü Cloud & Yerel Senkronizasyon © 2026</p>
+          <p className="font-bold text-slate-400">DERSLİNK YENİ SÜRÜM 8.1</p>
+          <p>Öğrenci için pratik, öğretmen için profesyonel. Eğitimde dijitalleşmenin en kısa yoluyla tanışın! <code className="text-amber-400">BAŞARILAR</code> • AHMET ÖĞRETMEN BURALARDAYDI</p>
           <div className="pt-2 flex justify-center space-x-4">
             <button onClick={() => setCurrentRole('guest')} className="text-amber-400 hover:underline font-bold">Giriş Ekranına Dön</button>
           </div>
