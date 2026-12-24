@@ -178,6 +178,8 @@ export default function App() {
   const [aiLogSearch, setAiLogSearch] = useState<string>('');
   const [loginRoleTab, setLoginRoleTab] = useState<'student' | 'teacher' | 'parent'>('student');
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
+  const [studentDocSearch, setStudentDocSearch] = useState('');
+  const [studentDocCategory, setStudentDocCategory] = useState('all');
   const [studentTab, setStudentTab] = useState<'dashboard' | 'documents' | 'assignments' | 'exams' | 'calendar'>('dashboard');
   const [parentTab, setParentTab] = useState<'dashboard' | 'student-status' | 'recordings' | 'calendar'>('dashboard');
 
@@ -2701,49 +2703,180 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
               </div>
             )}
 
-            {studentTab === 'documents' && (
-              <div className="space-y-6 bg-slate-950/80 p-6 rounded-2xl border border-slate-700/50 backdrop-blur">
-                <h3 className="text-lg font-bold text-white flex items-center space-x-2">
-                  <BookOpen className="h-5 w-5 text-amber-400" />
-                  <span>📚 Ders Kitaplığı</span>
-                </h3>
-                {nonVideoDocs.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-8 text-center">Doküman yok.</p>
-                ) : (
-                  <div className="space-y-8">
-                    {categories.map(cat => {
-                      const catDocs = nonVideoDocs.filter(
-  d =>
-    d.category === cat &&
-    (!d.targetStudentIds?.length ||
-      d.targetStudentIds.includes(currentStudentUser.id))
-);
-                      if (catDocs.length === 0) return null;
-                      return (
-                        <div key={cat} className="space-y-3">
-                          <h4 className="text-xs font-bold text-amber-400 bg-slate-900 px-3 py-1 rounded-md inline-block border border-amber-500/30">📁 {cat} ({catDocs.length})</h4>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {catDocs.map(doc => (
-                              <div key={doc.id} data-ai-doc={doc.id} className="bg-gradient-to-br from-slate-900 to-slate-800 p-4 rounded-xl border border-slate-700 flex flex-col justify-between space-y-3">
-                                <div>
-                                  <span className="text-[9px] font-bold text-slate-400 bg-slate-950 px-1.5 py-0.5 rounded border border-slate-700">{doc.type === 'pdf' ? '📄 PDF' : doc.type === 'google-doc' ? '📝 Google Doc' : doc.type === 'video' ? '🎥 Video' : '📚 Not'}</span>
-                                  <h5 className="text-sm font-bold text-white mt-1.5">{doc.title}</h5>
-                                  {doc.fileName && <p className="text-[10px] text-amber-300">📄 {doc.fileName}</p>}
-                                  <p className="text-xs text-slate-400 bg-slate-950 p-2 rounded border border-slate-700/60 mt-2 line-clamp-3">{doc.teacherNotes}</p>
-                                </div>
-                                <a href={doc.url} target={doc.type !== 'pdf' ? '_blank' : undefined} download={doc.type === 'pdf' ? doc.fileName || 'dokuman.pdf' : undefined} rel="noreferrer" className="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 text-xs px-3 py-1.5 rounded-lg font-bold inline-flex items-center space-x-1 border border-amber-500/30 self-end">
-                                  <span>{doc.type === 'pdf' ? 'İndir' : 'Aç'}</span><ExternalLink className="h-3 w-3" />
-                                </a>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })}
+            {studentTab === 'documents' && (() => {
+              const myDocs = nonVideoDocs.filter(
+                d => !d.targetStudentIds?.length || d.targetStudentIds.includes(currentStudentUser.id)
+              );
+              const availableCats = categories.filter(cat => myDocs.some(d => d.category === cat));
+              const q = studentDocSearch.trim().toLocaleLowerCase('tr-TR');
+              const filteredDocs = myDocs.filter(d => {
+                const matchCat = studentDocCategory === 'all' || d.category === studentDocCategory;
+                if (!matchCat) return false;
+                if (!q) return true;
+                return (
+                  String(d.title || '').toLocaleLowerCase('tr-TR').includes(q) ||
+                  String(d.category || '').toLocaleLowerCase('tr-TR').includes(q) ||
+                  String(d.fileName || '').toLocaleLowerCase('tr-TR').includes(q) ||
+                  String(d.teacherNotes || '').toLocaleLowerCase('tr-TR').includes(q)
+                );
+              });
+
+              return (
+                <div className="space-y-6 bg-slate-950/65 p-5 sm:p-6 rounded-3xl border border-white/10 backdrop-blur-xl shadow-2xl">
+                  {/* Üst Başlık & Arama */}
+                  <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                    <div>
+                      <h3 className="text-lg sm:text-xl font-black text-white flex items-center gap-2 tracking-tight">
+                        <BookOpen className="h-5 w-5 text-amber-400" />
+                        <span>Ders Kitaplığı</span>
+                      </h3>
+                      <p className="text-xs text-slate-400 mt-1">
+                        PDF dokümanlar, çalışma kağıtları ve öğretmen notlarını kolayca bulup açabilirsin.
+                      </p>
+                    </div>
+
+                    <div className="relative w-full md:w-80">
+                      <input
+                        type="text"
+                        value={studentDocSearch}
+                        onChange={(e) => setStudentDocSearch(e.target.value)}
+                        placeholder="Doküman, konu veya not ara..."
+                        className="w-full bg-slate-900/90 border border-white/10 rounded-xl pl-4 pr-9 py-2.5 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70 transition-colors"
+                      />
+                      {studentDocSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setStudentDocSearch('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs cursor-pointer"
+                          title="Aramayı temizle"
+                        >
+                          ✕
+                        </button>
+                      )}
+                    </div>
                   </div>
-                )}
-              </div>
-            )}
+
+                  {/* Kategori Filtre Çubuğu */}
+                  {myDocs.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setStudentDocCategory('all')}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                          studentDocCategory === 'all'
+                            ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-lg shadow-amber-500/15'
+                            : 'bg-slate-900/80 text-slate-300 border-white/10 hover:bg-slate-800 hover:text-white'
+                        }`}
+                      >
+                        Tümü ({myDocs.length})
+                      </button>
+                      {availableCats.map(cat => {
+                        const cnt = myDocs.filter(d => d.category === cat).length;
+                        const active = studentDocCategory === cat;
+                        return (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => setStudentDocCategory(cat)}
+                            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                              active
+                                ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-lg shadow-amber-500/15'
+                                : 'bg-slate-900/80 text-slate-300 border-white/10 hover:bg-slate-800 hover:text-white'
+                            }`}
+                          >
+                            {cat} ({cnt})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Kartlar */}
+                  {filteredDocs.length === 0 ? (
+                    <div className="p-10 text-center bg-slate-900/50 rounded-2xl border border-dashed border-white/15 space-y-2">
+                      <BookOpen className="h-8 w-8 text-slate-600 mx-auto" />
+                      <p className="text-sm font-bold text-slate-300">
+                        {myDocs.length === 0 ? 'Henüz eklenmiş doküman yok.' : 'Aramana uygun doküman bulunamadı.'}
+                      </p>
+                      {(studentDocSearch || studentDocCategory !== 'all') && (
+                        <button
+                          type="button"
+                          onClick={() => { setStudentDocSearch(''); setStudentDocCategory('all'); }}
+                          className="text-xs font-bold text-amber-400 hover:underline cursor-pointer"
+                        >
+                          Filtreleri temizle
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                      {filteredDocs.map(doc => {
+                        const isPdf = doc.type === 'pdf';
+                        const isGDoc = doc.type === 'google-doc';
+                        return (
+                          <div
+                            key={doc.id}
+                            data-ai-doc={doc.id}
+                            className="group relative overflow-hidden bg-slate-900/75 hover:bg-slate-900/95 backdrop-blur-xl p-5 rounded-2xl border border-white/10 hover:border-amber-400/45 transition-all flex flex-col justify-between gap-4 shadow-lg"
+                          >
+                            <div className={`pointer-events-none absolute inset-x-0 top-0 h-0.5 ${isPdf ? 'bg-gradient-to-r from-rose-500 to-amber-400' : isGDoc ? 'bg-gradient-to-r from-sky-500 to-cyan-400' : 'bg-gradient-to-r from-emerald-500 to-teal-400'}`} />
+
+                            <div className="space-y-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                                  isPdf
+                                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                    : isGDoc
+                                    ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                }`}>
+                                  {isPdf ? 'PDF' : isGDoc ? 'Google Doc' : 'Not'}
+                                </span>
+                                {doc.category && (
+                                  <span className="text-[10px] font-semibold text-slate-400 truncate max-w-[140px]">
+                                    {doc.category}
+                                  </span>
+                                )}
+                              </div>
+
+                              <h5 className="text-sm sm:text-base font-bold text-white leading-snug group-hover:text-amber-200 transition-colors">
+                                {doc.title}
+                              </h5>
+
+                              {doc.fileName && (
+                                <p className="text-[11px] text-amber-300/90 truncate flex items-center gap-1">
+                                  <FileText className="h-3 w-3 shrink-0" />
+                                  <span className="truncate">{doc.fileName}</span>
+                                </p>
+                              )}
+
+                              {doc.teacherNotes && (
+                                <p className="text-xs text-slate-300/85 bg-slate-950/60 p-3 rounded-xl border border-white/5 line-clamp-3 leading-relaxed">
+                                  {doc.teacherNotes}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="flex justify-end pt-1">
+                              <a
+                                href={doc.url}
+                                target={isPdf ? undefined : '_blank'}
+                                download={isPdf ? doc.fileName || 'dokuman.pdf' : undefined}
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 text-slate-950 text-xs px-4 py-2 rounded-xl font-black transition-all shadow-lg shadow-amber-500/15"
+                              >
+                                <span>{isPdf ? 'İndir' : 'Aç'}</span>
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </a>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {studentTab === 'assignments' && (
               <HomeworkSubmission
