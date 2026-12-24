@@ -6,6 +6,7 @@ import { AiAssistant } from './AiAssistant';
 import { StudentAi, renderRichText } from './StudentAi';
 import { HomeworkSubmission } from './HomeworkSubmission';
 import { MobileUploadPage } from './MobileUploadPage';
+import { LoginBackdrop, OwlMascot, TiltCard, MagneticButton } from './LoginInteractive';
 import { 
   UserPlus, 
   FileText, 
@@ -176,6 +177,7 @@ export default function App() {
   const [aiMgmtTab, setAiMgmtTab] = useState<'chats' | 'videos'>('chats');
   const [aiLogSearch, setAiLogSearch] = useState<string>('');
   const [loginRoleTab, setLoginRoleTab] = useState<'student' | 'teacher' | 'parent'>('student');
+  const [isPasswordFocused, setIsPasswordFocused] = useState(false);
   const [studentTab, setStudentTab] = useState<'dashboard' | 'documents' | 'assignments' | 'exams' | 'calendar'>('dashboard');
   const [parentTab, setParentTab] = useState<'dashboard' | 'student-status' | 'recordings' | 'calendar'>('dashboard');
 
@@ -1191,8 +1193,9 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
         
         {/* GUEST / LOGIN SCREEN */}
         {currentRole === 'guest' && (
-          <div className="max-w-6xl mx-auto py-8 sm:py-14 px-1">
-            {/* Tarayıcı otomatik doldurmanın sarı arka planını koyu temada temizle */}
+          <div className="relative max-w-6xl mx-auto py-8 sm:py-14 px-1">
+            <LoginBackdrop />
+
             <style>{`
               .derslike-auth-input:-webkit-autofill,
               .derslike-auth-input:-webkit-autofill:hover,
@@ -1203,7 +1206,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
               }
             `}</style>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
               {/* SOL TARAF: MARKA, BAŞLIK VE ÖZELLİK ROZETLERİ */}
               <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
                 <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/5 border border-white/10 text-xs font-semibold text-slate-300 backdrop-blur">
@@ -1239,14 +1242,15 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                 </div>
               </div>
 
-              {/* SAĞ TARAF: TEK ŞIK SEKMELİ GİRİŞ KARTI */}
+              {/* SAĞ TARAF: 3D EĞİLEN CAM GİRİŞ KARTI + BAYKUŞ MASKOT */}
               <div className="lg:col-span-5">
-                <div className="relative bg-slate-950/75 backdrop-blur-xl border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl overflow-hidden">
+                <TiltCard className="bg-slate-950/75 backdrop-blur-xl border border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl overflow-hidden">
                   <div className="pointer-events-none absolute -top-24 -right-24 w-56 h-56 rounded-full bg-emerald-500/10 blur-3xl" />
                   <div className="pointer-events-none absolute -bottom-24 -left-24 w-56 h-56 rounded-full bg-amber-500/10 blur-3xl" />
 
-                  <div className="relative space-y-6">
+                  <div className="relative z-20 space-y-5">
                     <div className="text-center space-y-1">
+                      <OwlMascot coverEyes={isPasswordFocused} />
                       <h2 className="text-2xl font-black text-white tracking-tight">Giriş Yap</h2>
                       <p className="text-xs text-slate-400">Rolünü seç ve bilgilerinle panele ulaş</p>
                     </div>
@@ -1255,7 +1259,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                     <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-900/90 border border-slate-800">
                       <button
                         type="button"
-                        onClick={() => setLoginRoleTab('student')}
+                        onClick={() => { setLoginRoleTab('student'); setIsPasswordFocused(false); }}
                         className={`py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                           loginRoleTab === 'student'
                             ? 'bg-emerald-500 text-slate-950 shadow-lg'
@@ -1266,7 +1270,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                       </button>
                       <button
                         type="button"
-                        onClick={() => setLoginRoleTab('teacher')}
+                        onClick={() => { setLoginRoleTab('teacher'); setIsPasswordFocused(false); }}
                         className={`py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                           loginRoleTab === 'teacher'
                             ? 'bg-amber-500 text-slate-950 shadow-lg'
@@ -1277,7 +1281,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                       </button>
                       <button
                         type="button"
-                        onClick={() => setLoginRoleTab('parent')}
+                        onClick={() => { setLoginRoleTab('parent'); setIsPasswordFocused(false); }}
                         className={`py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                           loginRoleTab === 'parent'
                             ? 'bg-rose-500 text-white shadow-lg'
@@ -1311,18 +1315,20 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                           <input
                             type="password"
                             value={studentLoginPass}
+                            onFocus={() => setIsPasswordFocused(true)}
+                            onBlur={() => setIsPasswordFocused(false)}
                             onChange={(e) => setStudentLoginPass(e.target.value)}
                             placeholder="••••••••"
                             className="derslike-auth-input w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400 transition-colors"
                           />
                         </div>
-                        <button
+                        <MagneticButton
                           type="submit"
-                          className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 text-slate-950 font-black py-3 px-4 rounded-xl transition-all shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer text-sm"
+                          className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-110 text-slate-950 font-black py-3 px-4 rounded-xl shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer text-sm"
                         >
                           <span>Öğrenci Girişi</span>
                           <ArrowRight className="h-4 w-4" />
-                        </button>
+                        </MagneticButton>
                       </form>
                     )}
 
@@ -1343,18 +1349,20 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                           <input
                             type="password"
                             value={teacherPass}
+                            onFocus={() => setIsPasswordFocused(true)}
+                            onBlur={() => setIsPasswordFocused(false)}
                             onChange={(e) => setTeacherPass(e.target.value)}
                             placeholder="••••••••"
                             className="derslike-auth-input w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400 transition-colors"
                           />
                         </div>
-                        <button
+                        <MagneticButton
                           type="submit"
-                          className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 text-slate-950 font-black py-3 px-4 rounded-xl transition-all shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 cursor-pointer text-sm"
+                          className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 text-slate-950 font-black py-3 px-4 rounded-xl shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 cursor-pointer text-sm"
                         >
                           <span>Öğretmen Girişi</span>
                           <ArrowRight className="h-4 w-4" />
-                        </button>
+                        </MagneticButton>
                       </form>
                     )}
 
@@ -1381,22 +1389,24 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
                           <input
                             type="password"
                             value={parentLoginPass}
+                            onFocus={() => setIsPasswordFocused(true)}
+                            onBlur={() => setIsPasswordFocused(false)}
                             onChange={(e) => setParentLoginPass(e.target.value)}
                             placeholder="••••••••"
                             className="derslike-auth-input w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-400 transition-colors"
                           />
                         </div>
-                        <button
+                        <MagneticButton
                           type="submit"
-                          className="w-full bg-gradient-to-r from-rose-500 to-pink-500 hover:brightness-110 text-white font-black py-3 px-4 rounded-xl transition-all shadow-lg shadow-rose-500/20 flex items-center justify-center gap-2 cursor-pointer text-sm"
+                          className="w-full bg-gradient-to-r from-rose-500 to-pink-500 hover:brightness-110 text-white font-black py-3 px-4 rounded-xl shadow-lg shadow-rose-500/20 flex items-center justify-center gap-2 cursor-pointer text-sm"
                         >
                           <span>Veli Girişi</span>
                           <ArrowRight className="h-4 w-4" />
-                        </button>
+                        </MagneticButton>
                       </form>
                     )}
                   </div>
-                </div>
+                </TiltCard>
               </div>
             </div>
           </div>
