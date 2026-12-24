@@ -1,9 +1,10 @@
 import React, { useEffect, useRef } from 'react';
+import maskotImg from './maskot.png';
 
 const TURKISH_GLYPHS = ['A', 'B', 'Ç', 'Ğ', 'İ', 'Ö', 'Ş', 'Ü', '?', '!', '«»', '★'];
 
 /**
- * 1) Arka plan: canlı gradyan dalgaları + fareyi takip eden spotlight + hafif Türkçe harf ağı
+ * 1) Arka plan: canlı gradyan dalgaları + küçük yumuşak spotlight + hafif Türkçe harf ağı
  * React re-render yapmadan requestAnimationFrame ve GPU transform kullanır; siteyi kasmaz.
  */
 export const LoginBackdrop: React.FC = () => {
@@ -42,7 +43,6 @@ export const LoginBackdrop: React.FC = () => {
     window.addEventListener('mousemove', handleMove, { passive: true });
     document.addEventListener('mouseleave', handleLeave);
 
-    // Hafif Türkçe harf & parçacık ağı (düşük parçacık sayısı + DPR sınırı)
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     let rafCanvas = 0;
@@ -92,7 +92,6 @@ export const LoginBackdrop: React.FC = () => {
         if (p.y < -20) p.y = h + 20;
         if (p.y > h + 20) p.y = -20;
 
-        // Fare yaklaşınca yumuşakça uzaklaş
         if (mouse.active && !isTouch) {
           const dx = p.x - mouse.x;
           const dy = p.y - mouse.y;
@@ -105,7 +104,6 @@ export const LoginBackdrop: React.FC = () => {
         }
       }
 
-      // Yakın parçacıkları ince çizgilerle bağla
       ctx.lineWidth = 0.7;
       for (let i = 0; i < particles.length; i++) {
         for (let j = i + 1; j < particles.length; j++) {
@@ -123,7 +121,6 @@ export const LoginBackdrop: React.FC = () => {
         }
       }
 
-      // Türkçe harfleri çiz
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (let i = 0; i < particles.length; i++) {
@@ -187,22 +184,20 @@ export const LoginBackdrop: React.FC = () => {
         }
       `}</style>
 
-      {/* Canlı yavaş akan arka plan gradyan dalgaları (GPU transform) */}
       <div className="dl-blob-a absolute -top-24 -left-24 w-[420px] h-[420px] rounded-full bg-purple-600/20 blur-3xl" />
       <div className="dl-blob-b absolute top-1/3 -right-24 w-[380px] h-[380px] rounded-full bg-emerald-500/15 blur-3xl" />
       <div className="dl-blob-c absolute -bottom-24 left-1/3 w-[400px] h-[400px] rounded-full bg-amber-500/15 blur-3xl" />
 
-      {/* Türkçe harf/parçacık ağı */}
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
 
-      {/* Fareyi takip eden yumuşak spotlight ışığı */}
+      {/* Küçültülmüş, zarif fare spotlight ışığı (190px) */}
       <div
         ref={spotlightRef}
-        className="hidden md:block absolute inset-0 transition-opacity duration-500"
+        className="hidden md:block absolute inset-0 transition-opacity duration-300"
         style={{
           opacity: 0,
           background:
-            'radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(168,85,247,0.16), rgba(16,185,129,0.08) 38%, rgba(245,158,11,0.04) 60%, transparent 75%)',
+            'radial-gradient(190px circle at var(--mx, 50%) var(--my, 50%), rgba(168,85,247,0.14), rgba(16,185,129,0.06) 45%, transparent 75%)',
         }}
       />
     </div>
@@ -210,12 +205,13 @@ export const LoginBackdrop: React.FC = () => {
 };
 
 /**
- * 2) Gözleri fareyi takip eden, şifreye tıklayınca gözlerini kapatan minik baykuş maskot
+ * 2) Kullanıcının yüklediği Kitap Maskot (şeffaf PNG) —
+ * Göz bebekleri fare imlecini takip eder; şifre alanına tıklayınca göz kapakları kapanır.
  */
 export const OwlMascot: React.FC<{ coverEyes: boolean }> = ({ coverEyes }) => {
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const leftPupilRef = useRef<SVGCircleElement | null>(null);
-  const rightPupilRef = useRef<SVGCircleElement | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const leftPupilRef = useRef<SVGGElement | null>(null);
+  const rightPupilRef = useRef<SVGGElement | null>(null);
 
   useEffect(() => {
     const isTouch = window.matchMedia?.('(pointer: coarse)').matches;
@@ -231,13 +227,13 @@ export const OwlMascot: React.FC<{ coverEyes: boolean }> = ({ coverEyes }) => {
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
-        const svg = svgRef.current;
-        if (!svg) return;
-        const rect = svg.getBoundingClientRect();
+        const el = wrapRef.current;
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
+        const cy = rect.top + rect.height * 0.4;
         const angle = Math.atan2(my - cy, mx - cx);
-        const dist = Math.min(3.6, Math.hypot(mx - cx, my - cy) / 55);
+        const dist = Math.min(1.3, Math.hypot(mx - cx, my - cy) / 95);
         const ox = Math.cos(angle) * dist;
         const oy = Math.sin(angle) * dist;
         leftPupilRef.current?.setAttribute('transform', `translate(${ox.toFixed(2)}, ${oy.toFixed(2)})`);
@@ -253,46 +249,94 @@ export const OwlMascot: React.FC<{ coverEyes: boolean }> = ({ coverEyes }) => {
   }, []);
 
   return (
-    <svg
-      ref={svgRef}
-      viewBox="0 0 120 96"
-      className="w-24 h-20 mx-auto drop-shadow-lg select-none"
+    <div
+      ref={wrapRef}
+      className="relative w-32 h-32 mx-auto select-none drop-shadow-xl"
       aria-hidden="true"
     >
-      {/* Kulaklar */}
-      <polygon points="28,28 36,8 50,24" fill="#334155" />
-      <polygon points="92,28 84,8 70,24" fill="#334155" />
-      {/* Gövde / Kafa */}
-      <ellipse cx="60" cy="54" rx="40" ry="34" fill="#1e293b" stroke="#475569" strokeWidth="2.5" />
-      <ellipse cx="60" cy="68" rx="22" ry="16" fill="#0f172a" opacity="0.6" />
-      {/* Göz akları */}
-      <circle cx="44" cy="48" r="13" fill="#f8fafc" />
-      <circle cx="76" cy="48" r="13" fill="#f8fafc" />
-      {/* Hareketli göz bebekleri */}
-      <circle ref={leftPupilRef} cx="44" cy="48" r="6" fill="#0f172a" />
-      <circle ref={rightPupilRef} cx="76" cy="48" r="6" fill="#0f172a" />
-      {/* Gaga */}
-      <polygon points="54,58 66,58 60,67" fill="#f59e0b" />
-      {/* Kanatlar (Şifreye tıklayınca gözleri kapatır) */}
-      <g
-        style={{
-          transform: coverEyes ? 'translate(14px, -20px) rotate(-18deg)' : 'translate(0px, 0px) rotate(0deg)',
-          transformOrigin: '24px 66px',
-          transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
-        }}
+      <img
+        src={maskotImg}
+        alt="DersLink maskotu"
+        className="w-full h-full object-contain pointer-events-none"
+        draggable={false}
+      />
+
+      {/* Gözlük camlarının içine birebir hizalanmış canlı göz bebekleri ve göz kapakları */}
+      <svg
+        viewBox="0 0 100 100"
+        className="absolute inset-0 w-full h-full pointer-events-none"
       >
-        <ellipse cx="22" cy="66" rx="13" ry="18" fill="#334155" stroke="#64748b" strokeWidth="2" />
-      </g>
-      <g
-        style={{
-          transform: coverEyes ? 'translate(-14px, -20px) rotate(18deg)' : 'translate(0px, 0px) rotate(0deg)',
-          transformOrigin: '96px 66px',
-          transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
-        }}
-      >
-        <ellipse cx="98" cy="66" rx="13" ry="18" fill="#334155" stroke="#64748b" strokeWidth="2" />
-      </g>
-    </svg>
+        <defs>
+          <clipPath id="dl-left-eye">
+            <ellipse cx="41.85" cy="38.92" rx="3.7" ry="4.4" />
+          </clipPath>
+          <clipPath id="dl-right-eye">
+            <ellipse cx="56.98" cy="39.72" rx="3.8" ry="4.2" />
+          </clipPath>
+        </defs>
+
+        {/* SOL GÖZ */}
+        <g clipPath="url(#dl-left-eye)">
+          <ellipse cx="41.85" cy="38.92" rx="4.2" ry="4.8" fill="#f8fafc" />
+          <g ref={leftPupilRef}>
+            <ellipse cx="41.85" cy="38.92" rx="1.95" ry="2.2" fill="#0f172a" />
+            <circle cx="41.15" cy="38.1" r="0.65" fill="#ffffff" />
+          </g>
+          {/* Göz kapağı (şifre yazarken aşağı kapanır) */}
+          <rect
+            x="37.5"
+            y="34.0"
+            width="8.8"
+            height="9.8"
+            fill="#2b5684"
+            style={{
+              transformOrigin: '41.85px 34.0px',
+              transform: coverEyes ? 'scaleY(1)' : 'scaleY(0)',
+              transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+          />
+          {coverEyes && (
+            <path
+              d="M 39.2 39.6 Q 41.85 41.8 44.5 39.6"
+              fill="none"
+              stroke="#0f172a"
+              strokeWidth="0.9"
+              strokeLinecap="round"
+            />
+          )}
+        </g>
+
+        {/* SAĞ GÖZ */}
+        <g clipPath="url(#dl-right-eye)">
+          <ellipse cx="56.98" cy="39.72" rx="4.3" ry="4.7" fill="#f8fafc" />
+          <g ref={rightPupilRef}>
+            <ellipse cx="56.98" cy="39.72" rx="2.0" ry="2.2" fill="#0f172a" />
+            <circle cx="56.28" cy="38.9" r="0.65" fill="#ffffff" />
+          </g>
+          <rect
+            x="52.6"
+            y="34.9"
+            width="8.8"
+            height="9.6"
+            fill="#2b5684"
+            style={{
+              transformOrigin: '56.98px 34.9px',
+              transform: coverEyes ? 'scaleY(1)' : 'scaleY(0)',
+              transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+          />
+          {coverEyes && (
+            <path
+              d="M 54.3 40.3 Q 56.98 42.5 59.6 40.3"
+              fill="none"
+              stroke="#0f172a"
+              strokeWidth="0.9"
+              strokeLinecap="round"
+            />
+          )}
+        </g>
+      </svg>
+    </div>
   );
 };
 
@@ -315,7 +359,7 @@ export const TiltCard: React.FC<{ children: React.ReactNode; className?: string 
     const rect = el.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width;
     const py = (e.clientY - rect.top) / rect.height;
-    const rx = (0.5 - py) * 7; // Hafif ve zarif eğilme
+    const rx = (0.5 - py) * 7;
     const ry = (px - 0.5) * 7;
 
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -323,7 +367,7 @@ export const TiltCard: React.FC<{ children: React.ReactNode; className?: string 
       el.style.transform = `perspective(1000px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
       if (glareRef.current) {
         glareRef.current.style.opacity = '1';
-        glareRef.current.style.background = `radial-gradient(280px circle at ${(px * 100).toFixed(1)}% ${(py * 100).toFixed(1)}%, rgba(255,255,255,0.12), transparent 65%)`;
+        glareRef.current.style.background = `radial-gradient(260px circle at ${(px * 100).toFixed(1)}% ${(py * 100).toFixed(1)}%, rgba(255,255,255,0.11), transparent 65%)`;
       }
     });
   };
