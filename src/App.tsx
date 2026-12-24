@@ -1127,7 +1127,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 text-slate-100 font-sans selection:bg-amber-500 selection:text-slate-950">
       
       {/* HEADER WITH FIREBASE STATUS */}
-      <header className="border-b border-slate-700/50 bg-slate-950/80 backdrop-blur-md sticky top-0 z-50">
+      <header className="border-b border-white/10 bg-slate-950/60 backdrop-blur-xl sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3 cursor-pointer" onClick={() => { setCurrentRole('guest'); setCurrentStudentUser(null); setCurrentParentUser(null); }}>
             <span className="text-xl sm:text-2xl font-black tracking-tight text-white">
@@ -1448,7 +1448,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
         {/* TEACHER DASHBOARD */}
         {currentRole === 'teacher' && (
           <div className="space-y-8">
-            <div className="bg-slate-950/80 p-2 rounded-xl border border-slate-700/50 flex flex-wrap gap-1 backdrop-blur">
+            <div className="bg-slate-950/60 p-1.5 rounded-2xl border border-white/10 flex flex-wrap gap-1 backdrop-blur-xl shadow-xl">
               <button data-ai-tab="dashboard" onClick={() => setTeacherTab('dashboard')} className={`px-3 py-2 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 ${teacherTab === 'dashboard' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>
                 <TrendingUp className="h-4 w-4" /><span>Genel Analiz</span>
               </button>
@@ -1481,26 +1481,31 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
 
             {teacherTab === 'dashboard' && (
               <div className="space-y-8 animate-fadeIn">
-                <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-                  <div className="bg-gradient-to-br from-amber-500/10 to-orange-500/10 p-5 rounded-2xl border border-amber-500/30 space-y-1">
-                    <span className="text-slate-400 text-xs font-medium">Öğrenci</span>
-                    <p className="text-3xl font-black text-amber-400">{students.length}</p>
+                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+                  <div className="relative overflow-hidden bg-slate-950/65 backdrop-blur-xl p-5 rounded-2xl border border-white/10 hover:border-amber-400/40 transition-colors space-y-1.5 shadow-lg">
+                    <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-amber-500 to-orange-400" />
+                    <span className="text-slate-400 text-[11px] font-semibold uppercase tracking-wide">Öğrenci</span>
+                    <p className="text-3xl font-black text-white">{students.length}</p>
                   </div>
-                  <div className="bg-gradient-to-br from-rose-500/10 to-pink-500/10 p-5 rounded-2xl border border-rose-500/30 space-y-1">
-                    <span className="text-slate-400 text-xs font-medium">Veli</span>
-                    <p className="text-3xl font-black text-rose-400">{parents.length}</p>
+                  <div className="relative overflow-hidden bg-slate-950/65 backdrop-blur-xl p-5 rounded-2xl border border-white/10 hover:border-rose-400/40 transition-colors space-y-1.5 shadow-lg">
+                    <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-rose-500 to-pink-400" />
+                    <span className="text-slate-400 text-[11px] font-semibold uppercase tracking-wide">Veli</span>
+                    <p className="text-3xl font-black text-white">{parents.length}</p>
                   </div>
-                  <div className="bg-gradient-to-br from-blue-500/10 to-cyan-500/10 p-5 rounded-2xl border border-blue-500/30 space-y-1">
-                    <span className="text-slate-400 text-xs font-medium">Doküman</span>
-                    <p className="text-3xl font-black text-blue-400">{nonVideoDocs.length}</p>
+                  <div className="relative overflow-hidden bg-slate-950/65 backdrop-blur-xl p-5 rounded-2xl border border-white/10 hover:border-sky-400/40 transition-colors space-y-1.5 shadow-lg">
+                    <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-sky-500 to-cyan-400" />
+                    <span className="text-slate-400 text-[11px] font-semibold uppercase tracking-wide">Doküman</span>
+                    <p className="text-3xl font-black text-white">{nonVideoDocs.length}</p>
                   </div>
-                  <div className="bg-gradient-to-br from-emerald-500/10 to-teal-500/10 p-5 rounded-2xl border border-emerald-500/30 space-y-1">
-                    <span className="text-slate-400 text-xs font-medium">Teslim Edilen</span>
-                    <p className="text-3xl font-black text-emerald-400">{assignments.filter(a => a.status === 'Tamamlandı').length}</p>
+                  <div className="relative overflow-hidden bg-slate-950/65 backdrop-blur-xl p-5 rounded-2xl border border-white/10 hover:border-emerald-400/40 transition-colors space-y-1.5 shadow-lg">
+                    <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-emerald-500 to-teal-400" />
+                    <span className="text-slate-400 text-[11px] font-semibold uppercase tracking-wide">Teslim Edilen</span>
+                    <p className="text-3xl font-black text-white">{assignments.filter(a => a.status === 'Tamamlandı').length}</p>
                   </div>
-                  <div className="bg-gradient-to-br from-purple-500/10 to-violet-500/10 p-5 rounded-2xl border border-purple-500/30 space-y-1">
-                    <span className="text-slate-400 text-xs font-medium">Takvim Dersi</span>
-                    <p className="text-3xl font-black text-purple-400">{events.length}</p>
+                  <div className="relative overflow-hidden bg-slate-950/65 backdrop-blur-xl p-5 rounded-2xl border border-white/10 hover:border-purple-400/40 transition-colors space-y-1.5 shadow-lg">
+                    <div className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-purple-500 to-violet-400" />
+                    <span className="text-slate-400 text-[11px] font-semibold uppercase tracking-wide">Takvim Dersi</span>
+                    <p className="text-3xl font-black text-white">{events.length}</p>
                   </div>
                 </div>
 
@@ -2595,16 +2600,20 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
         {/* STUDENT DASHBOARD - COLORFUL, NO RECORDINGS */}
         {currentRole === 'student' && currentStudentUser && (
           <div className="space-y-8 animate-fadeIn">
-            <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 p-6 rounded-3xl shadow-xl border border-emerald-400/30 text-white relative overflow-hidden">
-              <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl"></div>
+            <div className="bg-slate-950/65 backdrop-blur-xl p-6 sm:p-7 rounded-3xl shadow-2xl border border-white/10 text-white relative overflow-hidden">
+              <div className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 bg-emerald-500/15 rounded-full blur-3xl" />
+              <div className="pointer-events-none absolute -bottom-24 -left-16 w-56 h-56 bg-purple-500/15 rounded-full blur-3xl" />
               <div className="space-y-2 relative z-10">
-                <span className="bg-white/20 text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider backdrop-blur">Öğrenci Paneli</span>
-                <h2 className="text-2xl sm:text-3xl font-black">Hoş Geldin, {currentStudentUser.name}! 🎉</h2>
-                <p className="text-emerald-100 text-xs sm:text-sm max-w-2xl">Ödevlerin, PDF dokümanların ve sınavların seni bekliyor!</p>
+                <span className="inline-flex items-center gap-1.5 bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  Öğrenci Paneli
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-black tracking-tight">Hoş Geldin, {currentStudentUser.name}</h2>
+                <p className="text-slate-300/85 text-xs sm:text-sm max-w-2xl">Ödevlerin, dokümanların, sınavların ve Çalışma Arkadaşın burada hazır.</p>
               </div>
             </div>
 
-            <div className="bg-slate-950/80 p-1.5 rounded-xl border border-slate-700/50 flex flex-wrap gap-1 backdrop-blur">
+            <div className="bg-slate-950/60 p-1.5 rounded-2xl border border-white/10 flex flex-wrap gap-1 backdrop-blur-xl shadow-xl">
               <button data-ai-stab="dashboard" onClick={() => handleStudentTabChange('dashboard')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'dashboard' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>🏠 Ana Sayfa</button>
               <button data-ai-stab="documents" onClick={() => handleStudentTabChange('documents')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'documents' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📚 Dokümanlar ({nonVideoDocs.length})</button>
               <button data-ai-stab="assignments" onClick={() => handleStudentTabChange('assignments')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${studentTab === 'assignments' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📝 Ödevlerim ({assignments.filter(a => (a.studentId === currentStudentUser.id || a.studentId === 'all') && a.status === 'Bekliyor').length})</button>
@@ -2848,7 +2857,7 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
               </div>
             </div>
 
-            <div className="bg-slate-950/80 p-1.5 rounded-xl border border-slate-700/50 flex flex-wrap gap-1 backdrop-blur">
+            <div className="bg-slate-950/60 p-1.5 rounded-2xl border border-white/10 flex flex-wrap gap-1 backdrop-blur-xl shadow-xl">
               <button onClick={() => setParentTab('dashboard')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${parentTab === 'dashboard' ? 'bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>🏠 Genel Bakış</button>
               <button onClick={() => setParentTab('student-status')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${parentTab === 'student-status' ? 'bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📊 Durum</button>
               <button onClick={() => setParentTab('recordings')} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${parentTab === 'recordings' ? 'bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-lg' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>🎥 Ders Kayıtları</button>
@@ -3137,13 +3146,21 @@ const submittedObj = updated.find(a => a.id === submittingAssignmentId);
       )}
 
       {/* FOOTER */}
-      <footer className="mt-16 border-t border-slate-700/50 bg-slate-950/80 py-8 text-xs text-slate-500 text-center backdrop-blur">
-        <div className="max-w-7xl mx-auto px-4 space-y-2">
-          <p className="font-bold text-slate-400">DersLink — Öğretmen, Öğrenci & Veli Platformu (Firebase Firestore Bağlantılı)</p>
-          <p>Öğrenci için pratik, öğretmen için profesyonel. Eğitimde dijitalleşmenin en kısa yoluyla tanışın! <code className="text-amber-400">BAŞARILAR</code> • PDF & Ekran Kaydı • Çift Yönlü Cloud & Yerel Senkronizasyon © 2026</p>
-          <div className="pt-2 flex justify-center space-x-4">
-            <button onClick={() => setCurrentRole('guest')} className="text-amber-400 hover:underline font-bold">Giriş Ekranına Dön</button>
+      <footer className="mt-12 border-t border-white/10 bg-slate-950/40 py-5 backdrop-blur-xl relative z-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
+          <div className="flex items-center gap-2">
+            <span className="font-black text-white tracking-tight">DERSLİKE</span>
+            <span className="text-slate-600">•</span>
+            <span>Türkçe • Ahmet Şahin © 2026</span>
           </div>
+          {currentRole !== 'guest' && (
+            <button
+              onClick={() => setCurrentRole('guest')}
+              className="text-slate-300 hover:text-white transition-colors font-semibold cursor-pointer"
+            >
+              Giriş Ekranına Dön
+            </button>
+          )}
         </div>
       </footer>
 
